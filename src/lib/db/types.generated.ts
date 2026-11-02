@@ -252,6 +252,51 @@ export type Database = {
           },
         ]
       }
+      holding_covered_members: {
+        Row: {
+          amount: number | null
+          created_at: string
+          family_id: string
+          holding_id: string
+          id: string
+          member_id: string
+          updated_at: string
+        }
+        Insert: {
+          amount?: number | null
+          created_at?: string
+          family_id: string
+          holding_id: string
+          id?: string
+          member_id: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number | null
+          created_at?: string
+          family_id?: string
+          holding_id?: string
+          id?: string
+          member_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "holding_covered_members_holding_fkey"
+            columns: ["family_id", "holding_id"]
+            isOneToOne: false
+            referencedRelation: "holdings"
+            referencedColumns: ["family_id", "id"]
+          },
+          {
+            foreignKeyName: "holding_covered_members_member_fkey"
+            columns: ["family_id", "member_id"]
+            isOneToOne: false
+            referencedRelation: "family_members"
+            referencedColumns: ["family_id", "id"]
+          },
+        ]
+      }
       holdings: {
         Row: {
           anchor_due_date: string | null
@@ -516,6 +561,10 @@ export type Database = {
     }
     Functions: {
       is_admin: { Args: never; Returns: boolean }
+      replace_holding_covered_members: {
+        Args: { p_holding_id: string; p_rows: Json }
+        Returns: number
+      }
       withdraw_consent_by_reply: {
         Args: { p_mobile: string }
         Returns: string[]
