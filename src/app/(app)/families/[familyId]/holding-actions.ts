@@ -75,6 +75,62 @@ async function memberBelongsToFamily(
   return null
 }
 
+/**
+ * Every covered person must belong to this household and must not be newly
+ * removed. A removed person already on this policy keeps their row through an
+ * edit, so the existing set is read only when a removed person turns up.
+ *
+ * `memberBelongsToFamily` reports on the policyholder field, which is the
+ * wrong place for a covered-list failure, so these are form errors that name
+ * the person.
+ */
+async function checkCoveredMembers(
+  supabase: SupabaseClient<Database>,
+  list: { memberId: string }[],
+  familyId: string,
+  currentMemberId: string | null,
+  holdingId: string | null,
+): Promise<ActionResult | null> {
+  const { data: found, error } = await supabase
+    .from('family_members')
+    .select('id, name, deleted_at')
+    .in('id', [...new Set(list.map((entry) => entry.memberId))])
+    .eq('family_id', familyId)
+  if (error) return fromPostgrestError(error)
+
+  const byId = new Map((found ?? []).map((row) => [row.id.toLowerCase(), row]))
+  if (list.some((entry) => !byId.has(entry.memberId.toLowerCase()))) {
+    return {
+      ok: false,
+      formError: 'Someone in the covered list does not belong to this household. Remove them and save again.',
+    }
+  }
+
+  const removed = (found ?? []).filter((row) => row.deleted_at !== null)
+  if (removed.length === 0) return null
+
+  const alreadyCovered = new Set<string>()
+  if (holdingId !== null) {
+    const { data: existing, error: existingError } = await supabase
+      .from('holding_covered_members')
+      .select('member_id')
+      .eq('holding_id', holdingId)
+    if (existingError) return fromPostgrestError(existingError)
+    for (const row of existing ?? []) alreadyCovered.add(row.member_id.toLowerCase())
+  }
+  const exempt = currentMemberId?.toLowerCase() ?? null
+  const newlyRemoved = removed.find(
+    (row) => !alreadyCovered.has(row.id.toLowerCase()) && row.id.toLowerCase() !== exempt,
+  )
+  if (newlyRemoved) {
+    return {
+      ok: false,
+      formError: `${newlyRemoved.name} has been removed from the family and cannot be added as covered. Remove them from the covered list.`,
+    }
+  }
+  return null
+}
+
 type CoveredRow = { member_id: string; amount: number | null }
 
 /**
@@ -106,30 +162,14 @@ async function prepareCoveredRows(
           'Only a health policy can cover several people. Remove the covered members and save again.',
       }
     }
-    return { rows: [] }
+    // Nothing to write: [] would clear a set when only the sub-category changed.
+    return { rows: undefined }
   }
 
-  // A removed person already on this policy keeps their row through an edit
-  // (they can only be newly added while active), so everyone already covered
-  // is exempt from the removed-member rejection. A create has no existing set.
-  const alreadyCovered = new Set<string>()
-  if (holdingId !== null) {
-    const { data: existing, error: existingError } = await supabase
-      .from('holding_covered_members')
-      .select('member_id')
-      .eq('holding_id', holdingId)
-    if (existingError) return fromPostgrestError(existingError)
-    for (const row of existing ?? []) alreadyCovered.add(row.member_id.toLowerCase())
-  }
-
-  for (const entry of list) {
-    const membershipError = await memberBelongsToFamily(
-      supabase,
-      entry.memberId,
-      familyId,
-      alreadyCovered.has(entry.memberId.toLowerCase()) ? entry.memberId : currentMemberId,
-    )
-    if (membershipError) return membershipError
+  // An empty list has nothing to check; one query answers the whole list.
+  if (list.length > 0) {
+    const listError = await checkCoveredMembers(supabase, list, familyId, currentMemberId, holdingId)
+    if (listError) return listError
   }
 
   // Absent means individual: rows saved before cover types existed carry none.
@@ -137,8 +177,10 @@ async function prepareCoveredRows(
   const ids = list.map((entry) => entry.memberId.toLowerCase())
 
   if (coverType === 'individual') {
+    // Without a policyholder yet, one listed person is fine; a second is not.
     const holder = value.memberId?.toLowerCase() ?? null
-    if (ids.some((id) => id !== holder)) {
+    const others = holder === null ? ids.length > 1 : ids.some((id) => id !== holder)
+    if (others) {
       return {
         ok: false,
         formError:
