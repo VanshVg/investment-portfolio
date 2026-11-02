@@ -143,14 +143,16 @@ const holdingBase = {
     .superRefine((list, ctx) => {
       const seen = new Set<string>()
       for (const [index, entry] of list.entries()) {
-        if (seen.has(entry.memberId)) {
+        // Postgres uuid ignores hex case, so the check must too.
+        const key = entry.memberId.toLowerCase()
+        if (seen.has(key)) {
           ctx.addIssue({
             code: 'custom',
             message: 'The same member is listed more than once.',
             path: [index, 'memberId'],
           })
         }
-        seen.add(entry.memberId)
+        seen.add(key)
       }
     })
     .optional(),

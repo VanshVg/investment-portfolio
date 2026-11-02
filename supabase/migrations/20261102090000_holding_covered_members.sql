@@ -62,6 +62,12 @@ declare
   v_family_id uuid;
   v_count integer;
 begin
+  -- jsonb_to_recordset yields no rows for NULL or a non-array, which would
+  -- let the delete below empty the set. Only an explicit [] may do that.
+  if p_rows is null or jsonb_typeof(p_rows) is distinct from 'array' then
+    raise exception 'p_rows must be a JSON array, got %', coalesce(jsonb_typeof(p_rows), 'null');
+  end if;
+
   select family_id into v_family_id
     from public.holdings
    where id = p_holding_id;

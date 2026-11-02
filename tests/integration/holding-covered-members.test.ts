@@ -132,8 +132,43 @@ describe('holding_covered_members', () => {
         { member_id: other.members[0], amount: null },
       ],
     })
-    expect(error).not.toBeNull()
+    expect(error?.code).toBe('23503')
     expect(await coveredIds(f.holdingId)).toEqual([...f.members].sort())
+  })
+
+  it('raises on a null or non-array p_rows instead of emptying the set', async () => {
+    const f = await family('Covered null guard')
+    await admin.from('holding_covered_members').insert(
+      f.members.map((member_id) => ({
+        holding_id: f.holdingId,
+        family_id: f.familyId,
+        member_id,
+      })),
+    )
+    for (const p_rows of [null, { member_id: f.members[0] }]) {
+      const { error } = await adminSession.rpc('replace_holding_covered_members', {
+        p_holding_id: f.holdingId,
+        p_rows,
+      })
+      expect(error?.message).toMatch(/p_rows must be a JSON array/)
+      expect(await coveredIds(f.holdingId)).toEqual([...f.members].sort())
+    }
+  })
+
+  it('clears the set when given an explicit empty array', async () => {
+    const f = await family('Covered clear')
+    await admin.from('holding_covered_members').insert({
+      holding_id: f.holdingId,
+      family_id: f.familyId,
+      member_id: f.members[0],
+    })
+    const { data, error } = await adminSession.rpc('replace_holding_covered_members', {
+      p_holding_id: f.holdingId,
+      p_rows: [],
+    })
+    expect(error).toBeNull()
+    expect(data).toBe(0)
+    expect(await coveredIds(f.holdingId)).toEqual([])
   })
 
   it('is not readable by a client-role account', async () => {

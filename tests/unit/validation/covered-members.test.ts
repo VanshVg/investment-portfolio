@@ -59,12 +59,28 @@ describe('cover type and covered members', () => {
     })
     expect(result.success).toBe(false)
     expect(!result.success && result.error.issues[0].message).toBe('The same member is listed more than once.')
+    expect(!result.success && result.error.issues[0].path).toEqual(['coveredMembers', 1, 'memberId'])
+  })
+
+  it('treats ids differing only in letter case as the same member', () => {
+    const lower = '0000000a-0000-4000-8000-00000000000b'
+    const result = parse({
+      coveredMembers: [
+        { memberId: lower, amount: null },
+        { memberId: lower.toUpperCase(), amount: null },
+      ],
+    })
+    expect(result.success).toBe(false)
+    expect(!result.success && result.error.issues[0].message).toBe('The same member is listed more than once.')
+    expect(!result.success && result.error.issues[0].path).toEqual(['coveredMembers', 1, 'memberId'])
   })
 
   it('rejects more than MAX_COVERED covered members', () => {
     const list = (n: number) => Array.from({ length: n }, (_, i) => ({ memberId: uuid(i + 1), amount: null }))
     expect(parse({ coveredMembers: list(MAX_COVERED) }).success).toBe(true)
-    expect(parse({ coveredMembers: list(MAX_COVERED + 1) }).success).toBe(false)
+    const over = parse({ coveredMembers: list(MAX_COVERED + 1) })
+    expect(over.success).toBe(false)
+    expect(!over.success && over.error.issues[0].message).toBe(`List at most ${MAX_COVERED} covered members.`)
   })
 
   it('rejects a covered amount with three decimal places', () => {
