@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createServerSupabase } from '@/lib/supabase/server'
-import { holdingInput } from '@/lib/validation/holdings'
+import { holdingInput, type HoldingInput } from '@/lib/validation/holdings'
 import { applyDueDateEdit } from '@/lib/domain/due-dates'
 import { fromPostgrestError, fromZodError, fromEmptyWrite, type ActionResult } from '@/lib/actions/result'
 import { householdIsLive } from './household'
@@ -75,6 +75,93 @@ async function memberBelongsToFamily(
   return null
 }
 
+type CoveredRow = { member_id: string; amount: number | null }
+
+/**
+ * Checks the covered list of a save and turns it into the rows the replace
+ * function reads. Runs before the holding write so a rejection writes nothing.
+ *
+ * Returns `rows: undefined` when the input carries no `coveredMembers` at
+ * all: the caller must then not touch the covered set, because the database
+ * function refuses a null and every existing holding form sends none. An
+ * explicit empty list is different -- it means "clear the set" and is passed on.
+ */
+async function prepareCoveredRows(
+  supabase: SupabaseClient<Database>,
+  value: HoldingInput,
+  familyId: string,
+  currentMemberId: string | null,
+): Promise<{ rows: CoveredRow[] | undefined } | ActionResult> {
+  const list = value.coveredMembers
+  if (list === undefined) return { rows: undefined }
+
+  const isHealth =
+    value.category === 'general_insurance' && value.details.sub_category === 'health'
+  if (!isHealth) {
+    if (list.length > 0) {
+      return {
+        ok: false,
+        formError:
+          'Only a health policy can cover several people. Remove the covered members and save again.',
+      }
+    }
+    return { rows: [] }
+  }
+
+  for (const entry of list) {
+    const membershipError = await memberBelongsToFamily(
+      supabase,
+      entry.memberId,
+      familyId,
+      currentMemberId,
+    )
+    if (membershipError) return membershipError
+  }
+
+  // Absent means individual: rows saved before cover types existed carry none.
+  const coverType = value.details.cover_type ?? 'individual'
+  const ids = list.map((entry) => entry.memberId.toLowerCase())
+
+  if (coverType === 'individual') {
+    const holder = value.memberId?.toLowerCase() ?? null
+    if (ids.some((id) => id !== holder)) {
+      return {
+        ok: false,
+        formError:
+          'This policy is set to cover one person, but other people are still listed. Remove them first, or choose a different cover type.',
+      }
+    }
+  } else if (value.memberId !== null && !ids.includes(value.memberId.toLowerCase())) {
+    return {
+      ok: false,
+      formError: 'The policyholder must be one of the covered members for this cover type.',
+    }
+  }
+
+  return {
+    rows: list.map((entry) => ({
+      member_id: entry.memberId,
+      // A floater has one shared sum; a per-person figure would be data the
+      // policy does not have.
+      amount: coverType === 'floater' ? null : entry.amount,
+    })),
+  }
+}
+
+/** Replaces a holding's covered set in one atomic call. Null when nothing failed. */
+async function writeCoveredRows(
+  supabase: SupabaseClient<Database>,
+  holdingId: string,
+  rows: CoveredRow[] | undefined,
+): Promise<ActionResult | null> {
+  if (rows === undefined) return null
+  const { error } = await supabase.rpc('replace_holding_covered_members', {
+    p_holding_id: holdingId,
+    p_rows: rows,
+  })
+  return error ? fromPostgrestError(error) : null
+}
+
 export async function createHolding(familyId: string, input: unknown): Promise<ActionResult> {
   const parsed = holdingInput.safeParse(input)
   if (!parsed.success) return fromZodError(parsed.error)
@@ -89,6 +176,9 @@ export async function createHolding(familyId: string, input: unknown): Promise<A
     const membershipError = await memberBelongsToFamily(supabase, value.memberId, familyId)
     if (membershipError) return membershipError
   }
+
+  const covered = await prepareCoveredRows(supabase, value, familyId, null)
+  if ('ok' in covered) return covered
 
   const { data, error } = await supabase
     .from('holdings')
@@ -112,6 +202,9 @@ export async function createHolding(familyId: string, input: unknown): Promise<A
     .single()
 
   if (error) return fromPostgrestError(error)
+
+  const coveredError = await writeCoveredRows(supabase, data!.id, covered.rows)
+  if (coveredError) return coveredError
 
   await refreshSchedule(supabase, data!.id)
 
@@ -161,6 +254,9 @@ export async function updateHolding(
     )
     if (membershipError) return membershipError
   }
+
+  const covered = await prepareCoveredRows(supabase, value, familyId, current.member_id)
+  if ('ok' in covered) return covered
 
   // Whether the advisor changed the date is judged against the date their
   // form opened with, not the one in the database now. The two differ when
@@ -222,6 +318,9 @@ export async function updateHolding(
   if (!updated || updated.length === 0) {
     return schedule ? DUE_DATE_MOVED_ERROR : fromEmptyWrite()
   }
+
+  const coveredError = await writeCoveredRows(supabase, id, covered.rows)
+  if (coveredError) return coveredError
 
   await refreshSchedule(supabase, id)
 

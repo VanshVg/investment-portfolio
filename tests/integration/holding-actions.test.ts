@@ -947,3 +947,344 @@ describe('due instance generation on the write path', () => {
     await adminClient().from('holdings').delete().eq('id', created.id)
   })
 })
+
+describe('covered members on a health policy', () => {
+  let coverFamilyId: string
+  let foreignFamilyId: string
+  let holderId: string
+  let spouseId: string
+  let childId: string
+  let foreignMemberId: string
+
+  const healthInput = (overrides: Record<string, unknown> = {}, coverType?: string) => ({
+    memberId: null as string | null,
+    managedBy: 'self' as const,
+    label: 'Covered-members probe',
+    institution: 'ManipalCigna',
+    principalAmount: null,
+    periodicAmount: 30_000,
+    nextDueDate: null,
+    dueFrequency: 'annual' as const,
+    remindersEnabled: true,
+    category: 'general_insurance' as const,
+    details: {
+      sub_category: 'health',
+      insured_asset: 'Family',
+      policy_type: 'Health',
+      ...(coverType ? { cover_type: coverType } : {}),
+    },
+    ...overrides,
+  })
+
+  const coveredRows = async (holdingId: string) => {
+    const { data } = await adminClient()
+      .from('holding_covered_members')
+      .select('member_id, amount')
+      .eq('holding_id', holdingId)
+    return (data ?? [])
+      .map((r) => ({
+        memberId: r.member_id as string,
+        amount: r.amount === null ? null : Number(r.amount),
+      }))
+      .sort((a, b) => a.memberId.localeCompare(b.memberId))
+  }
+
+  const holdingCount = async (label: string) => {
+    const { data } = await adminClient()
+      .from('holdings')
+      .select('id')
+      .eq('family_id', coverFamilyId)
+      .eq('label', label)
+    return (data ?? []).length
+  }
+
+  const create = async (input: ReturnType<typeof healthInput>) => {
+    const result = await createHolding(coverFamilyId, input)
+    if (!result.ok) throw new Error('expected ok result')
+    return result.id
+  }
+
+  beforeAll(async () => {
+    const user = await ensureUser(EMAIL, PASSWORD, 'admin')
+    const admin = adminClient()
+    const { data: family } = await admin
+      .from('families')
+      .insert({ name: 'Cover Fixture', owner_advisor_id: user!.id })
+      .select()
+      .single()
+    coverFamilyId = family!.id
+    const { data: foreign } = await admin
+      .from('families')
+      .insert({ name: 'Cover Fixture - other', owner_advisor_id: user!.id })
+      .select()
+      .single()
+    foreignFamilyId = foreign!.id
+    const { data: members } = await admin
+      .from('family_members')
+      .insert([
+        { family_id: coverFamilyId, name: 'Holder', relation: 'self' },
+        { family_id: coverFamilyId, name: 'Spouse', relation: 'spouse' },
+        { family_id: coverFamilyId, name: 'Child', relation: 'son' },
+        { family_id: foreignFamilyId, name: 'Stranger', relation: 'other' },
+      ])
+      .select()
+    const byName = (n: string) => members!.find((m) => m.name === n)!.id as string
+    holderId = byName('Holder')
+    spouseId = byName('Spouse')
+    childId = byName('Child')
+    foreignMemberId = byName('Stranger')
+  })
+
+  afterAll(async () => {
+    await adminClient().from('families').delete().eq('id', coverFamilyId)
+    await adminClient().from('families').delete().eq('id', foreignFamilyId)
+  })
+
+  it('saves a multi-individual policy with an amount for each person', async () => {
+    const id = await create(
+      healthInput(
+        {
+          memberId: holderId,
+          coveredMembers: [
+            { memberId: holderId, amount: 500_000 },
+            { memberId: spouseId, amount: 500_000 },
+            { memberId: childId, amount: 500_000 },
+          ],
+        },
+        'multi_individual',
+      ),
+    )
+    expect(await coveredRows(id)).toEqual(
+      [holderId, spouseId, childId]
+        .map((memberId) => ({ memberId, amount: 500_000 }))
+        .sort((a, b) => a.memberId.localeCompare(b.memberId)),
+    )
+  })
+
+  it('replaces the covered set on update and clears it on an explicit empty list', async () => {
+    const id = await create(
+      healthInput(
+        {
+          label: 'Replace probe',
+          memberId: holderId,
+          coveredMembers: [
+            { memberId: holderId, amount: 100 },
+            { memberId: spouseId, amount: 200 },
+          ],
+        },
+        'multi_individual',
+      ),
+    )
+
+    const shrunk = await updateHolding(
+      id,
+      coverFamilyId,
+      healthInput(
+        {
+          label: 'Replace probe',
+          memberId: holderId,
+          coveredMembers: [{ memberId: holderId, amount: 300 }],
+        },
+        'multi_individual',
+      ),
+    )
+    expect(shrunk).toEqual({ ok: true, id })
+    expect(await coveredRows(id)).toEqual([{ memberId: holderId, amount: 300 }])
+
+    const cleared = await updateHolding(
+      id,
+      coverFamilyId,
+      healthInput(
+        { label: 'Replace probe', memberId: holderId, coveredMembers: [] },
+        'individual',
+      ),
+    )
+    expect(cleared.ok).toBe(true)
+    expect(await coveredRows(id)).toEqual([])
+  })
+
+  it('refuses coveredMembers on a life insurance holding', async () => {
+    const result = await createHolding(coverFamilyId, {
+      ...healthInput({ label: 'Life cover probe' }),
+      category: 'life_insurance',
+      details: {},
+      coveredMembers: [{ memberId: holderId, amount: null }],
+    })
+    expect(result.ok).toBe(false)
+    expect(await holdingCount('Life cover probe')).toBe(0)
+  })
+
+  it('refuses coveredMembers on a non-health general insurance holding', async () => {
+    const input = healthInput({
+      label: 'Vehicle cover probe',
+      coveredMembers: [{ memberId: holderId, amount: null }],
+    })
+    input.details.sub_category = 'vehicle'
+    const result = await createHolding(coverFamilyId, input)
+    expect(result.ok).toBe(false)
+    expect(await holdingCount('Vehicle cover probe')).toBe(0)
+  })
+
+  it('refuses a covered member from another household, and writes nothing', async () => {
+    const result = await createHolding(
+      coverFamilyId,
+      healthInput(
+        {
+          label: 'Foreign cover probe',
+          coveredMembers: [
+            { memberId: holderId, amount: null },
+            { memberId: foreignMemberId, amount: null },
+          ],
+        },
+        'multi_individual',
+      ),
+    )
+    expect(result.ok).toBe(false)
+    expect(await holdingCount('Foreign cover probe')).toBe(0)
+  })
+
+  it('refuses a multi-individual policy whose policyholder is not in the covered list', async () => {
+    const result = await createHolding(
+      coverFamilyId,
+      healthInput(
+        {
+          label: 'Missing holder probe',
+          memberId: holderId,
+          coveredMembers: [{ memberId: spouseId, amount: null }],
+        },
+        'multi_individual',
+      ),
+    )
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.formError).toMatch(/policyholder/i)
+    expect(await holdingCount('Missing holder probe')).toBe(0)
+  })
+
+  it('refuses switching to individual while others are still covered, and changes nothing', async () => {
+    const both = [
+      { memberId: holderId, amount: 100 },
+      { memberId: spouseId, amount: 100 },
+    ]
+    const id = await create(
+      healthInput(
+        { label: 'Switch probe', memberId: holderId, coveredMembers: both },
+        'multi_individual',
+      ),
+    )
+
+    const result = await updateHolding(
+      id,
+      coverFamilyId,
+      healthInput(
+        { label: 'Switch probe renamed', memberId: holderId, coveredMembers: both },
+        'individual',
+      ),
+    )
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.formError).toMatch(/remove/i)
+
+    const { data: row } = await adminClient().from('holdings').select('label').eq('id', id).single()
+    expect(row?.label).toBe('Switch probe')
+    expect(await coveredRows(id)).toHaveLength(2)
+  })
+
+  it('drops per-person amounts when the cover type is floater', async () => {
+    const id = await create(
+      healthInput(
+        {
+          label: 'Floater probe',
+          memberId: holderId,
+          coveredMembers: [
+            { memberId: holderId, amount: 500_000 },
+            { memberId: spouseId, amount: 500_000 },
+          ],
+        },
+        'floater',
+      ),
+    )
+    const rows = await coveredRows(id)
+    expect(rows).toHaveLength(2)
+    expect(rows.every((r) => r.amount === null)).toBe(true)
+  })
+
+  it('keeps the previous covered set when the replace call fails', async () => {
+    const id = await create(
+      healthInput(
+        {
+          label: 'Rejected replace probe',
+          memberId: holderId,
+          coveredMembers: [
+            { memberId: holderId, amount: 100 },
+            { memberId: spouseId, amount: 100 },
+          ],
+        },
+        'multi_individual',
+      ),
+    )
+    const before = await coveredRows(id)
+
+    const client = await signedInClient(EMAIL, PASSWORD)
+    vi.spyOn(client, 'rpc').mockResolvedValueOnce({
+      data: null,
+      error: { message: 'forced failure', details: '', hint: '', code: 'XX000', name: 'PostgrestError' },
+      count: null,
+      status: 400,
+      statusText: 'Bad Request',
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any)
+    mockCreateServerSupabase.mockImplementationOnce(async () => client)
+
+    const result = await updateHolding(
+      id,
+      coverFamilyId,
+      healthInput(
+        {
+          label: 'Rejected replace probe',
+          memberId: holderId,
+          coveredMembers: [{ memberId: holderId, amount: 999 }],
+        },
+        'multi_individual',
+      ),
+    )
+    expect(result.ok).toBe(false)
+    expect(await coveredRows(id)).toEqual(before)
+  })
+
+  it('leaves a holding with no coveredMembers untouched and makes no rpc call', async () => {
+    const id = await create(
+      healthInput(
+        {
+          label: 'No-touch probe',
+          memberId: holderId,
+          coveredMembers: [
+            { memberId: holderId, amount: 100 },
+            { memberId: spouseId, amount: 100 },
+          ],
+        },
+        'multi_individual',
+      ),
+    )
+    const before = await coveredRows(id)
+
+    const client = await signedInClient(EMAIL, PASSWORD)
+    const rpc = vi.spyOn(client, 'rpc')
+    mockCreateServerSupabase.mockImplementationOnce(async () => client)
+    const updated = await updateHolding(
+      id,
+      coverFamilyId,
+      healthInput({ label: 'No-touch probe edited', memberId: holderId }, 'multi_individual'),
+    )
+    expect(updated.ok).toBe(true)
+    expect(rpc).not.toHaveBeenCalled()
+    expect(await coveredRows(id)).toEqual(before)
+
+    const client2 = await signedInClient(EMAIL, PASSWORD)
+    const rpc2 = vi.spyOn(client2, 'rpc')
+    mockCreateServerSupabase.mockImplementationOnce(async () => client2)
+    const made = await createHolding(coverFamilyId, healthInput({ label: 'No-touch create' }))
+    expect(made.ok).toBe(true)
+    expect(rpc2).not.toHaveBeenCalled()
+  })
+})
