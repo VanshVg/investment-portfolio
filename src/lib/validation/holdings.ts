@@ -35,6 +35,10 @@ export const generalInsuranceDetails = z
     insured_asset: requiredText('Insured asset', MAX_LENGTH.name),
     policy_type: requiredText('Policy type', MAX_LENGTH.short),
     policy_number: optionalDetailText(MAX_LENGTH.code),
+    // Optional: health rows saved before this field existed carry no such key.
+    cover_type: z
+      .enum(['individual', 'multi_individual', 'floater'], { error: 'Choose a cover type.' })
+      .optional(),
   })
   .strict()
 
@@ -104,6 +108,14 @@ const optionalAmount = z
     if (value !== null) amountRules(value, ctx)
   })
 
+/** A family never has more people than this on one policy. */
+export const MAX_COVERED = 25
+
+const coveredMember = z.object({
+  memberId: z.string().uuid('Choose a member from the list.'),
+  amount: optionalAmount,
+})
+
 const holdingBase = {
   memberId: z.string().uuid('Choose a member from the list.').nullable(),
   managedBy: z.enum(['self', 'external'], { error: 'Choose who manages this.' }),
@@ -120,6 +132,28 @@ const holdingBase = {
    * form" (a renewal in the meantime) — see updateHolding. Absent on a create.
    */
   openedDueDate: optionalIsoDate.optional(),
+  /**
+   * The people a health policy covers, each with their own cover amount.
+   * Accepted on every category so one actions module serves all four; limiting
+   * it to health is the saving action's job, where the category is known.
+   */
+  coveredMembers: z
+    .array(coveredMember)
+    .max(MAX_COVERED, `List at most ${MAX_COVERED} covered members.`)
+    .superRefine((list, ctx) => {
+      const seen = new Set<string>()
+      for (const [index, entry] of list.entries()) {
+        if (seen.has(entry.memberId)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'The same member is listed more than once.',
+            path: [index, 'memberId'],
+          })
+        }
+        seen.add(entry.memberId)
+      }
+    })
+    .optional(),
 }
 
 /**
