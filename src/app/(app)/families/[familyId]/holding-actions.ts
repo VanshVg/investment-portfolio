@@ -91,6 +91,7 @@ async function prepareCoveredRows(
   value: HoldingInput,
   familyId: string,
   currentMemberId: string | null,
+  holdingId: string | null,
 ): Promise<{ rows: CoveredRow[] | undefined } | ActionResult> {
   const list = value.coveredMembers
   if (list === undefined) return { rows: undefined }
@@ -108,12 +109,25 @@ async function prepareCoveredRows(
     return { rows: [] }
   }
 
+  // A removed person already on this policy keeps their row through an edit
+  // (they can only be newly added while active), so everyone already covered
+  // is exempt from the removed-member rejection. A create has no existing set.
+  const alreadyCovered = new Set<string>()
+  if (holdingId !== null) {
+    const { data: existing, error: existingError } = await supabase
+      .from('holding_covered_members')
+      .select('member_id')
+      .eq('holding_id', holdingId)
+    if (existingError) return fromPostgrestError(existingError)
+    for (const row of existing ?? []) alreadyCovered.add(row.member_id.toLowerCase())
+  }
+
   for (const entry of list) {
     const membershipError = await memberBelongsToFamily(
       supabase,
       entry.memberId,
       familyId,
-      currentMemberId,
+      alreadyCovered.has(entry.memberId.toLowerCase()) ? entry.memberId : currentMemberId,
     )
     if (membershipError) return membershipError
   }
@@ -131,7 +145,12 @@ async function prepareCoveredRows(
           'This policy is set to cover one person, but other people are still listed. Remove them first, or choose a different cover type.',
       }
     }
-  } else if (value.memberId !== null && !ids.includes(value.memberId.toLowerCase())) {
+  } else if (
+    // An empty list means "not filled in yet", so it cannot omit anyone.
+    list.length > 0 &&
+    value.memberId !== null &&
+    !ids.includes(value.memberId.toLowerCase())
+  ) {
     return {
       ok: false,
       formError: 'The policyholder must be one of the covered members for this cover type.',
@@ -177,7 +196,7 @@ export async function createHolding(familyId: string, input: unknown): Promise<A
     if (membershipError) return membershipError
   }
 
-  const covered = await prepareCoveredRows(supabase, value, familyId, null)
+  const covered = await prepareCoveredRows(supabase, value, familyId, null, null)
   if ('ok' in covered) return covered
 
   const { data, error } = await supabase
@@ -255,7 +274,7 @@ export async function updateHolding(
     if (membershipError) return membershipError
   }
 
-  const covered = await prepareCoveredRows(supabase, value, familyId, current.member_id)
+  const covered = await prepareCoveredRows(supabase, value, familyId, current.member_id, id)
   if ('ok' in covered) return covered
 
   // Whether the advisor changed the date is judged against the date their

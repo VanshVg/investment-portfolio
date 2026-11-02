@@ -955,6 +955,8 @@ describe('covered members on a health policy', () => {
   let spouseId: string
   let childId: string
   let foreignMemberId: string
+  let removedId: string
+  let removedOtherId: string
 
   const healthInput = (overrides: Record<string, unknown> = {}, coverType?: string) => ({
     memberId: null as string | null,
@@ -1026,6 +1028,8 @@ describe('covered members on a health policy', () => {
         { family_id: coverFamilyId, name: 'Spouse', relation: 'spouse' },
         { family_id: coverFamilyId, name: 'Child', relation: 'son' },
         { family_id: foreignFamilyId, name: 'Stranger', relation: 'other' },
+        { family_id: coverFamilyId, name: 'Gone', relation: 'other', deleted_at: '2026-01-01T00:00:00Z' },
+        { family_id: coverFamilyId, name: 'Gone too', relation: 'other', deleted_at: '2026-01-01T00:00:00Z' },
       ])
       .select()
     const byName = (n: string) => members!.find((m) => m.name === n)!.id as string
@@ -1033,6 +1037,8 @@ describe('covered members on a health policy', () => {
     spouseId = byName('Spouse')
     childId = byName('Child')
     foreignMemberId = byName('Stranger')
+    removedId = byName('Gone')
+    removedOtherId = byName('Gone too')
   })
 
   afterAll(async () => {
@@ -1286,5 +1292,119 @@ describe('covered members on a health policy', () => {
     const made = await createHolding(coverFamilyId, healthInput({ label: 'No-touch create' }))
     expect(made.ok).toBe(true)
     expect(rpc2).not.toHaveBeenCalled()
+  })
+
+  it('re-saves a policy that covers a since-removed member, keeping their amount', async () => {
+    const id = await create(
+      healthInput(
+        {
+          label: 'Removed-covered probe',
+          memberId: holderId,
+          coveredMembers: [
+            { memberId: holderId, amount: 100 },
+            { memberId: spouseId, amount: 200 },
+          ],
+        },
+        'multi_individual',
+      ),
+    )
+    // The spouse is removed after the policy was written.
+    await adminClient()
+      .from('family_members')
+      .update({ deleted_at: '2026-01-01T00:00:00Z' })
+      .eq('id', spouseId)
+    try {
+      const result = await updateHolding(
+        id,
+        coverFamilyId,
+        healthInput(
+          {
+            label: 'Removed-covered probe',
+            periodicAmount: 31_000,
+            memberId: holderId,
+            coveredMembers: [
+              { memberId: holderId, amount: 100 },
+              { memberId: spouseId, amount: 200 },
+            ],
+          },
+          'multi_individual',
+        ),
+      )
+      expect(result.ok).toBe(true)
+      const rows = await coveredRows(id)
+      expect(rows.find((r) => r.memberId === spouseId)?.amount).toBe(200)
+
+      // A different removed member is still refused.
+      const refused = await updateHolding(
+        id,
+        coverFamilyId,
+        healthInput(
+          {
+            label: 'Removed-covered probe',
+            memberId: holderId,
+            coveredMembers: [
+              { memberId: holderId, amount: 100 },
+              { memberId: spouseId, amount: 200 },
+              { memberId: removedId, amount: 50 },
+            ],
+          },
+          'multi_individual',
+        ),
+      )
+      expect(refused.ok).toBe(false)
+      expect(await coveredRows(id)).toEqual(rows)
+    } finally {
+      await adminClient().from('family_members').update({ deleted_at: null }).eq('id', spouseId)
+    }
+  })
+
+  it('refuses a removed member on a create, there being no existing set', async () => {
+    const result = await createHolding(
+      coverFamilyId,
+      healthInput(
+        {
+          label: 'Removed on create probe',
+          coveredMembers: [{ memberId: removedOtherId, amount: null }],
+        },
+        'multi_individual',
+      ),
+    )
+    expect(result.ok).toBe(false)
+    expect(await holdingCount('Removed on create probe')).toBe(0)
+  })
+
+  it('saves a multi-individual policy with a policyholder and an empty list, clearing any set', async () => {
+    const id = await create(
+      healthInput(
+        { label: 'Empty list probe', memberId: holderId, coveredMembers: [] },
+        'multi_individual',
+      ),
+    )
+    expect(await coveredRows(id)).toEqual([])
+
+    await updateHolding(
+      id,
+      coverFamilyId,
+      healthInput(
+        {
+          label: 'Empty list probe',
+          memberId: holderId,
+          coveredMembers: [{ memberId: holderId, amount: 100 }],
+        },
+        'multi_individual',
+      ),
+    )
+    expect(await coveredRows(id)).toHaveLength(1)
+
+    const cleared = await updateHolding(
+      id,
+      coverFamilyId,
+      healthInput(
+        { label: 'Empty list probe', memberId: holderId, coveredMembers: [] },
+        'floater',
+      ),
+    )
+    expect(cleared.ok).toBe(true)
+    expect(await coveredRows(id)).toEqual([])
   })
 })
