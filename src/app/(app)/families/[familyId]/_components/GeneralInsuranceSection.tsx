@@ -181,14 +181,6 @@ export function GeneralInsuranceSection({
       }}
       renderEdit={(draft, set, errors) => (
         <>
-          <MemberSelect
-            id="gi-member"
-            label="Member"
-            members={members}
-            value={draft.memberId}
-            onChange={(memberId) => set({ memberId })}
-            error={errors.memberId}
-          />
           <Field id="gi-sub" label="Category" error={detailError(errors, 'sub_category')}>
             <select
               id="gi-sub"
@@ -264,6 +256,26 @@ export function GeneralInsuranceSection({
               </select>
             </Field>
           )}
+          {/* Beside the cover type and the covered list rather than leading
+              the grid, because with two member-shaped controls in one form the
+              question that matters is which of them decides who is messaged.
+              The label and the hint answer it; the routing already did. */}
+          <MemberSelect
+            id="gi-member"
+            label="Policyholder"
+            // Not "gets the reminder": an externally managed policy reminds
+            // nobody but the advisor. What the field decides is who it *can*
+            // reach, which is the thing the covered list does not do.
+            hint={
+              isHealth(draft)
+                ? 'The only client a reminder can reach; covered people get none.'
+                : 'The only client a reminder can reach.'
+            }
+            members={members}
+            value={draft.memberId}
+            onChange={(memberId) => set({ memberId })}
+            error={errors.memberId}
+          />
           {/* Only health sends a covered list, so only health can be rejected
               over one — but within health the control still renders its error
               slot on every cover type, including the one that lists nobody.

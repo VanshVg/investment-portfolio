@@ -27,6 +27,7 @@ export function MemberSelect({
   value,
   onChange,
   error,
+  hint,
   className,
 }: {
   id: string
@@ -35,10 +36,12 @@ export function MemberSelect({
   value: string | null
   onChange: (value: string | null) => void
   error?: string
+  /** What this one person is to the record — who is reminded, who owns it. */
+  hint?: string
   className?: string
 }) {
   return (
-    <Field id={id} label={label} error={error} className={className}>
+    <Field id={id} label={label} error={error} hint={hint} className={className}>
       <select
         id={id}
         value={value ?? ''}
