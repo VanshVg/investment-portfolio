@@ -74,12 +74,24 @@ const KNOWN_UNREACHABLE = {
   // row) simply passes through unchanged and can never fail validation
   // through this section's own UI.
   holdingBasePerSection: {
+    // `coveredMembers` is on `holdingBase` so that one actions module serves
+    // all four categories, but only a health policy can cover several people,
+    // so only the general-insurance editor renders a control for it (and it
+    // does slot the key). The other three send the empty list the shared
+    // draft starts with and never add to it, and no rule on the list can
+    // reject an empty one: the cap is a maximum, and the duplicate check
+    // needs two entries to fire. Every refusal of a covered list on the
+    // server side is a `formError` — see the five returns in
+    // holding-actions.ts — which the editor already renders. So no
+    // `coveredMembers` field error can reach these three sections.
+    life_insurance: ['coveredMembers'],
+    mutual_fund: ['coveredMembers'],
     // Fixed income has no periodic-amount input: an FD/NCD/bond is modelled
     // as a lump sum (principalAmount) plus interest_rate/payout_frequency in
     // details, not a recurring contribution. If a recurring-deposit product
     // (which does have a periodic contribution) is ever added here, this
     // exclusion needs revisiting alongside a real widget and slot.
-    fixed_income: ['periodicAmount'],
+    fixed_income: ['periodicAmount', 'coveredMembers'],
   } as Partial<Record<HoldingCategory, string[]>>,
   // `relation` is an enum `<select>`, same reasoning as managedBy above.
   member: ['relation'],
@@ -341,6 +353,34 @@ describe('the KNOWN_UNREACHABLE exclusions are still true', () => {
     // rejected save has been rendered at all.
     await screen.findByText(fieldErrors.label)
     expect(screen.queryByText(fieldErrors.periodicAmount)).not.toBeInTheDocument()
+  })
+
+  it('still offers no covered-member list outside general insurance', async () => {
+    const fieldErrors = {
+      label: 'slot check: label',
+      coveredMembers: 'slot check: coveredMembers',
+    }
+    for (const { Component, category, addLabel } of HOLDING_SECTIONS) {
+      if (category === 'general_insurance') continue
+      const { unmount } = render(
+        <Component
+          familyId="f1"
+          members={[]}
+          holdings={[]}
+          createHolding={async () => ({ ok: false as const, fieldErrors })}
+          updateHolding={ok}
+          deleteHolding={ok}
+        />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: addLabel }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      // Same ordering guard as above: wait for a key that does have a slot
+      // before asserting the absence of one that should not.
+      await screen.findByText(fieldErrors.label)
+      expect(screen.queryByText(fieldErrors.coveredMembers)).not.toBeInTheDocument()
+      unmount()
+    }
   })
 
   it('still exposes neither horizon nor CAGR in the family add-row', async () => {

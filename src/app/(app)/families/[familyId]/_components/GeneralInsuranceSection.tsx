@@ -21,6 +21,23 @@ import {
   type HoldingDraft,
 } from './holding-draft'
 import { CELL, ManagedBySelect, RemindersToggle } from './holding-fields'
+import { CoveredMembers } from './CoveredMembers'
+
+/** How many people a health policy covers, and whether each has their own sum. */
+const COVER_TYPES: { value: string; label: string }[] = [
+  { value: 'individual', label: 'One person' },
+  { value: 'multi_individual', label: 'Several people, own sums' },
+  { value: 'floater', label: 'Floater, one shared sum' },
+]
+
+/**
+ * Absent means individual, here as on the server: no existing health row
+ * carries the key and a new row adds none, so an unanswered question reads
+ * the same whether it was never asked or answered "one person".
+ */
+function coverTypeOf(draft: HoldingDraft): string {
+  return detail(draft, 'cover_type') || 'individual'
+}
 
 /** Stored lowercase; shown the way a person would write them. */
 const SUB_CATEGORIES: { value: string; label: string }[] = [
@@ -156,6 +173,37 @@ export function GeneralInsuranceSection({
             error={errors.nextDueDate}
           />
           <ManagedBySelect id="gi-managed" value={draft.managedBy} onChange={(managedBy) => set({ managedBy })} />
+          {/* Only health cover is written on several people at once; a vehicle
+              policy insures one vehicle. */}
+          {detail(draft, 'sub_category') === 'health' && (
+            <Field id="gi-cover-type" label="Cover type" error={detailError(errors, 'cover_type')}>
+              <select
+                id="gi-cover-type"
+                value={coverTypeOf(draft)}
+                onChange={(event) => set(setDetail(draft, 'cover_type', event.target.value))}
+                className={inputClass()}
+                {...fieldErrorProps('gi-cover-type', detailError(errors, 'cover_type'))}
+              >
+                {COVER_TYPES.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {/* Rendered whatever the category is, because its error slot has to
+              be: the covered list goes out with every save from this section,
+              so a rejection of it must have somewhere to land even on a row
+              that shows no list. */}
+          <CoveredMembers
+            id="gi-covered"
+            members={members}
+            coverType={coverTypeOf(draft)}
+            value={draft.coveredMembers}
+            onChange={(coveredMembers) => set({ coveredMembers })}
+            errors={errors}
+          />
         </>
       )}
       renderDetails={(draft, set, errors) => (
