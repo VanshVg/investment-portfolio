@@ -343,6 +343,22 @@ describe('Workspace row', () => {
     expect(coverage).not.toHaveTextContent('0')
   })
 
+  it('totals the amounts that exist when only some are filled in', () => {
+    renderSection({
+      holdings: [
+        healthHolding({
+          principalAmount: 999000,
+          coveredMembers: [
+            { memberId: PRIYA, amount: 500000 },
+            { memberId: RAHUL, amount: null },
+            { memberId: NILESH, amount: 250000 },
+          ],
+        }),
+      ],
+    })
+    expect(coverageOf('Star Family Health')).toHaveTextContent('₹7,50,000')
+  })
+
   it('shows the holding’s own coverage for floater and individual', () => {
     renderSection({
       holdings: [
