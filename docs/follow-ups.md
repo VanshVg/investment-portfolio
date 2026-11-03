@@ -148,9 +148,16 @@ insert that could hit one of them goes through
 Postgres instead of raising it. The mapping is still dead code, now
 deliberately rather than by absence.
 
+**Amended 2026-11-03:** the health cover-members migration added two unique
+constraints beyond the primary keys — `(family_id, id)` on both `holdings` and
+`family_members`, as composite foreign-key targets — plus `(holding_id,
+member_id)` on the new `holding_covered_members`, which a plain insert can
+raise `23505` against, so the mapping is reachable rather than dead for exactly
+the importer case this entry's trigger already names.
+
 **Trigger:** a future writer — most plausibly the Excel importer — that does a
-plain insert against `due_instances` or `reminder_log` instead of an
-`ignoreDuplicates` upsert.
+plain insert against `due_instances`, `reminder_log` or
+`holding_covered_members` instead of an `ignoreDuplicates` upsert.
 
 ## T6. The consent-without-mobile hole reopens if the importer bypasses validation
 
@@ -201,6 +208,13 @@ bulk writer likely to get this wrong — a spreadsheet row matched to the wrong 
 by name or a stale id would silently create this mismatch, and nothing would flag it.
 The importer must validate `member_id` against `family_id` explicitly; this cannot be
 left to a database constraint that does not exist.
+
+**Amended 2026-11-03:** it now can be — the health cover-members migration added
+the unique `family_members (family_id, id)` key a composite foreign key needs,
+and `holding_covered_members` already enforces same-family that way, so this is
+a two-line migration: drop `holdings`' single-column FK on `member_id` and add
+`(family_id, member_id) → family_members (family_id, id)` in its place (MATCH
+SIMPLE, so a null `member_id` still passes).
 
 ## T9. An edit form opened before a renewal and saved after it undoes the renewal — resolved
 
