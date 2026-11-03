@@ -205,6 +205,46 @@ describe('CoveredMembers', () => {
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'vehicle' } })
     expect(screen.queryByLabelText('Cover type')).not.toBeInTheDocument()
   })
+
+  it('saves a policy that is no longer health with nobody covered and no cover type', async () => {
+    const createHolding = vi.fn(ok)
+    renderSection({ createHolding })
+    openNewPolicy()
+    fireEvent.change(screen.getByLabelText('Policy name'), { target: { value: 'GJ-01-AB-1234' } })
+    chooseCoverType('multi_individual')
+    fireEvent.click(screen.getByLabelText('Priya'))
+    fireEvent.change(screen.getByLabelText('Sum insured for Priya'), { target: { value: '500000' } })
+
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'vehicle' } })
+    // A vehicle policy insures one vehicle, so neither control applies to it.
+    expect(screen.queryByText('Covered members')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Cover type')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    // The save goes through as it stands: the advisor is not left with a
+    // refusal about a list the form no longer offers them any way to empty.
+    await waitFor(() => expect(createHolding).toHaveBeenCalled())
+    const input = (createHolding.mock.calls[0] as unknown[])[1] as Record<string, unknown>
+    expect(input.coveredMembers).toEqual([])
+    expect(input.details).toEqual({ sub_category: 'vehicle' })
+  })
+
+  it('restores the covered people on switching back to health in the same form', () => {
+    renderSection()
+    openNewPolicy()
+    chooseCoverType('multi_individual')
+    fireEvent.click(screen.getByLabelText('Priya'))
+    fireEvent.change(screen.getByLabelText('Sum insured for Priya'), { target: { value: '500000' } })
+
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'vehicle' } })
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'health' } })
+
+    // Hidden, not cleared — the same split as the amounts across a floater.
+    expect(screen.getByLabelText('Cover type')).toHaveValue('multi_individual')
+    expect(screen.getByLabelText('Priya')).toBeChecked()
+    expect(screen.getByLabelText('Sum insured for Priya')).toHaveValue(500000)
+  })
 })
 
 describe("the covered list's error slot", () => {

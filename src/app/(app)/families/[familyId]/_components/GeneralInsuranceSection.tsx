@@ -39,6 +39,30 @@ function coverTypeOf(draft: HoldingDraft): string {
   return detail(draft, 'cover_type') || 'individual'
 }
 
+/** Only health cover is written on several people at once. */
+function isHealth(draft: HoldingDraft): boolean {
+  return detail(draft, 'sub_category') === 'health'
+}
+
+/**
+ * The row as it is saved. A vehicle policy insures one vehicle, so it goes out
+ * with nobody covered and no cover type — a list or a cover type left behind
+ * by a category change is a fact about the row that is not true, and the
+ * server rightly refuses it.
+ *
+ * Dropped on the way out rather than cleared in the draft, so switching back
+ * to health inside the same open form restores exactly what was typed. It is
+ * the same split as the per-person amounts across a switch to floater: the
+ * draft keeps the people, the payload drops them.
+ */
+function toSaved(draft: HoldingDraft) {
+  const input = { ...draft, category: 'general_insurance' as const }
+  if (isHealth(draft)) return input
+  const details = { ...draft.details }
+  delete details.cover_type
+  return { ...input, details, coveredMembers: [] }
+}
+
 /** Stored lowercase; shown the way a person would write them. */
 const SUB_CATEGORIES: { value: string; label: string }[] = [
   { value: 'health', label: 'Health' },
@@ -173,9 +197,10 @@ export function GeneralInsuranceSection({
             error={errors.nextDueDate}
           />
           <ManagedBySelect id="gi-managed" value={draft.managedBy} onChange={(managedBy) => set({ managedBy })} />
-          {/* Only health cover is written on several people at once; a vehicle
-              policy insures one vehicle. */}
-          {detail(draft, 'sub_category') === 'health' && (
+          {/* A vehicle policy insures one vehicle, so neither control applies
+              to it. Both are hidden rather than disabled, and what was typed
+              stays in the draft — toSaved is what keeps it out of the payload. */}
+          {isHealth(draft) && (
             <Field id="gi-cover-type" label="Cover type" error={detailError(errors, 'cover_type')}>
               <select
                 id="gi-cover-type"
@@ -192,18 +217,20 @@ export function GeneralInsuranceSection({
               </select>
             </Field>
           )}
-          {/* Rendered whatever the category is, because its error slot has to
-              be: the covered list goes out with every save from this section,
-              so a rejection of it must have somewhere to land even on a row
-              that shows no list. */}
-          <CoveredMembers
-            id="gi-covered"
-            members={members}
-            coverType={coverTypeOf(draft)}
-            value={draft.coveredMembers}
-            onChange={(coveredMembers) => set({ coveredMembers })}
-            errors={errors}
-          />
+          {/* Only health sends a covered list, so only health can be rejected
+              over one — but within health the control still renders its error
+              slot on every cover type, including the one that lists nobody.
+              See CoveredMembers. */}
+          {isHealth(draft) && (
+            <CoveredMembers
+              id="gi-covered"
+              members={members}
+              coverType={coverTypeOf(draft)}
+              value={draft.coveredMembers}
+              onChange={(coveredMembers) => set({ coveredMembers })}
+              errors={errors}
+            />
+          )}
         </>
       )}
       renderDetails={(draft, set, errors) => (
@@ -255,7 +282,7 @@ export function GeneralInsuranceSection({
         return { ...base, details: { sub_category: 'health' } }
       }}
       onSave={(draft, id) => {
-        const input = { ...draft, category: 'general_insurance' as const }
+        const input = toSaved(draft)
         return id === null ? createHolding(familyId, input) : updateHolding(id, familyId, input)
       }}
       onDelete={(id) => deleteHolding(id, familyId)}
