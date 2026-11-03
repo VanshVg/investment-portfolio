@@ -15,6 +15,10 @@ create table public.holding_covered_members (
   family_id  uuid not null,
   member_id  uuid not null,
   amount     numeric(14, 2),
+  -- The order the insurer's own schedule lists these people in. It cannot be
+  -- created_at: the whole set is written in one statement below, so every row
+  -- of it shares the transaction's now() and the ordering key would be a tie.
+  position   integer not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint holding_covered_members_holding_member_key unique (holding_id, member_id),
@@ -29,9 +33,11 @@ create table public.holding_covered_members (
 
 comment on column public.holding_covered_members.amount is
   'Cover for this person; null when the policy does not split it per person.';
+comment on column public.holding_covered_members.position is
+  'Zero-based place in the insurer''s policy schedule; the display order.';
 
-create index holding_covered_members_holding_id_idx
-  on public.holding_covered_members (holding_id);
+-- No index on holding_id alone: the unique (holding_id, member_id) index
+-- declared above leads on that column and already serves a lookup by holding.
 create index holding_covered_members_member_id_idx
   on public.holding_covered_members (member_id);
 
@@ -48,7 +54,8 @@ create policy holding_covered_members_admin_all on public.holding_covered_member
 
 -- Replaces a holding's covered set. The delete and the insert run in one
 -- function body, so any failure rolls back both and the old set survives.
--- p_rows: [{"member_id": uuid, "amount": number|null}, ...]. Returns rows written.
+-- p_rows: [{"member_id": uuid, "amount": number|null}, ...], in the order the
+-- people are to be displayed in. Returns rows written.
 create or replace function public.replace_holding_covered_members(
   p_holding_id uuid,
   p_rows jsonb
@@ -62,8 +69,10 @@ declare
   v_family_id uuid;
   v_count integer;
 begin
-  -- jsonb_to_recordset yields no rows for NULL or a non-array, which would
-  -- let the delete below empty the set. Only an explicit [] may do that.
+  -- jsonb_array_elements yields no rows for NULL, which would let the delete
+  -- below empty the set. Only an explicit [] may do that. An object or a
+  -- scalar raises on its own, but with a message about extracting elements;
+  -- this one names the argument that was wrong.
   if p_rows is null or jsonb_typeof(p_rows) is distinct from 'array' then
     raise exception 'p_rows must be a JSON array, got %', coalesce(jsonb_typeof(p_rows), 'null');
   end if;
@@ -78,9 +87,16 @@ begin
   delete from public.holding_covered_members
    where holding_id = p_holding_id;
 
-  insert into public.holding_covered_members (holding_id, family_id, member_id, amount)
-  select p_holding_id, v_family_id, r.member_id, r.amount
-    from jsonb_to_recordset(p_rows) as r(member_id uuid, amount numeric);
+  -- WITH ORDINALITY numbers the elements as they are read, so the array's own
+  -- order becomes the stored position rather than being lost to one shared
+  -- created_at. Zero-based, to read as an index rather than a ranking.
+  insert into public.holding_covered_members (holding_id, family_id, member_id, amount, position)
+  select p_holding_id,
+         v_family_id,
+         (r.row ->> 'member_id')::uuid,
+         (r.row ->> 'amount')::numeric,
+         (r.ordinality - 1)::integer
+    from jsonb_array_elements(p_rows) with ordinality as r(row, ordinality);
 
   get diagnostics v_count = row_count;
   return v_count;

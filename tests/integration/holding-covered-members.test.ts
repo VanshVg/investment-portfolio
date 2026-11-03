@@ -68,6 +68,7 @@ describe('holding_covered_members', () => {
       family_id: f.familyId,
       member_id: f.members[0],
       amount: 500000,
+      position: 0,
     })
     expect(error).toBeNull()
     expect(await coveredIds(f.holdingId)).toEqual([f.members[0]])
@@ -80,6 +81,7 @@ describe('holding_covered_members', () => {
       holding_id: f.holdingId,
       family_id: f.familyId,
       member_id: other.members[0],
+      position: 0,
     })
     expect(error?.code).toBe('23503')
     expect(await coveredIds(f.holdingId)).toEqual([])
@@ -87,7 +89,7 @@ describe('holding_covered_members', () => {
 
   it('rejects the same member twice on one holding', async () => {
     const f = await family('Covered dup')
-    const row = { holding_id: f.holdingId, family_id: f.familyId, member_id: f.members[0] }
+    const row = { holding_id: f.holdingId, family_id: f.familyId, member_id: f.members[0], position: 0 }
     expect((await admin.from('holding_covered_members').insert(row)).error).toBeNull()
     const { error } = await admin.from('holding_covered_members').insert(row)
     expect(error?.code).toBe('23505')
@@ -96,10 +98,11 @@ describe('holding_covered_members', () => {
   it('replaces the whole covered set in one call', async () => {
     const f = await family('Covered replace')
     await admin.from('holding_covered_members').insert(
-      f.members.map((member_id) => ({
+      f.members.map((member_id, position) => ({
         holding_id: f.holdingId,
         family_id: f.familyId,
         member_id,
+        position,
       })),
     )
     const { data, error } = await adminSession.rpc('replace_holding_covered_members', {
@@ -115,14 +118,35 @@ describe('holding_covered_members', () => {
     expect(rows).toEqual([{ member_id: f.members[1], amount: 250000 }])
   })
 
+  it('stamps the order the rows were supplied in, not the order they land in', async () => {
+    const f = await family('Covered order')
+    // Rotated out of the order the members were created in, and out of their
+    // alphabetical order, so neither a planner accident nor a sort on some
+    // other column can pass this. Every row written by one call shares a
+    // single created_at, which is why position exists at all.
+    const supplied = [f.members[2], f.members[0], f.members[1]]
+    const { error } = await adminSession.rpc('replace_holding_covered_members', {
+      p_holding_id: f.holdingId,
+      p_rows: supplied.map((member_id) => ({ member_id, amount: null })),
+    })
+    expect(error).toBeNull()
+    const { data: rows } = await admin
+      .from('holding_covered_members')
+      .select('member_id, position')
+      .eq('holding_id', f.holdingId)
+      .order('position', { ascending: true })
+    expect(rows).toEqual(supplied.map((member_id, position) => ({ member_id, position })))
+  })
+
   it('leaves the previous set intact when a row in the call is invalid', async () => {
     const f = await family('Covered atomic')
     const other = await family('Covered atomic away')
     await admin.from('holding_covered_members').insert(
-      f.members.map((member_id) => ({
+      f.members.map((member_id, position) => ({
         holding_id: f.holdingId,
         family_id: f.familyId,
         member_id,
+        position,
       })),
     )
     const { error } = await adminSession.rpc('replace_holding_covered_members', {
@@ -139,10 +163,11 @@ describe('holding_covered_members', () => {
   it('raises on a null or non-array p_rows instead of emptying the set', async () => {
     const f = await family('Covered null guard')
     await admin.from('holding_covered_members').insert(
-      f.members.map((member_id) => ({
+      f.members.map((member_id, position) => ({
         holding_id: f.holdingId,
         family_id: f.familyId,
         member_id,
+        position,
       })),
     )
     for (const p_rows of [null, { member_id: f.members[0] }]) {
@@ -161,6 +186,7 @@ describe('holding_covered_members', () => {
       holding_id: f.holdingId,
       family_id: f.familyId,
       member_id: f.members[0],
+      position: 0,
     })
     const { data, error } = await adminSession.rpc('replace_holding_covered_members', {
       p_holding_id: f.holdingId,
@@ -177,6 +203,7 @@ describe('holding_covered_members', () => {
       holding_id: f.holdingId,
       family_id: f.familyId,
       member_id: f.members[0],
+      position: 0,
     })
     const { data, error } = await clientSession
       .from('holding_covered_members')

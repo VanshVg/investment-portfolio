@@ -236,6 +236,7 @@ describe('soft delete', () => {
       family_id: h.familyId,
       member_id: covered!.id,
       amount: 300_000,
+      position: 0,
     })
     expect(error).toBeNull()
     const coveredRows = async () =>

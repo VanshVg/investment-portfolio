@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { adminClient, ensureUser, signedInClient } from '../helpers/db'
+import { listCoveredMembers } from '@/lib/queries/covered-members'
 import {
   getFamily,
   listFamilies,
@@ -292,18 +293,23 @@ describe('covered members on holdings', () => {
     bareId = byLabel['Bare FD']
     otherFamilyHoldingId = byLabel['Other Floater']
 
-    // One insert at a time: a batch shares a single created_at, which would
-    // make the insertion order these tests assert on indeterminate.
-    const cover = async (family_id: string, holding_id: string, name: string, amount: number | null) => {
-      const { error } = await admin
-        .from('holding_covered_members')
-        .insert({ family_id, holding_id, member_id: members[name], amount })
+    // Written through the replace function, in one call, because that is the
+    // only shape production ever writes: every row in a batch shares the
+    // transaction's created_at, so the order below can only come back from the
+    // position the function stamps.
+    const cover = async (holding_id: string, rows: [string, number | null][]) => {
+      const { error } = await coverClient.rpc('replace_holding_covered_members', {
+        p_holding_id: holding_id,
+        p_rows: rows.map(([name, amount]) => ({ member_id: members[name], amount })),
+      })
       if (error) throw new Error(error.message)
     }
-    await cover(familyA, healthId, 'Chirag', 200000)
-    await cover(familyA, healthId, 'Asha', 500000)
-    await cover(familyA, healthId, 'Bharat', null)
-    await cover(familyB, otherFamilyHoldingId, 'Dev', 300000)
+    await cover(healthId, [
+      ['Chirag', 200000],
+      ['Asha', 500000],
+      ['Bharat', null],
+    ])
+    await cover(otherFamilyHoldingId, [['Dev', 300000]])
   })
 
   afterAll(async () => {
@@ -328,9 +334,14 @@ describe('covered members on holdings', () => {
   })
 
   it('omits covered rows belonging to another family', async () => {
-    const holdings = await listHoldings(coverClient, familyA)
-    expect(holdings.map((h) => h.id)).not.toContain(otherFamilyHoldingId)
-    const all = holdings.flatMap((h) => h.coveredMembers.map((c) => c.memberId))
+    // Asserted against listCoveredMembers itself, not through listHoldings:
+    // family B's rows are keyed by a holding family A never returns, so going
+    // via listHoldings would pass whether or not the family_id filter were
+    // there at all. The map is what the filter actually shapes.
+    const byHolding = await listCoveredMembers(coverClient, familyA)
+    expect(byHolding.has(healthId)).toBe(true)
+    expect(byHolding.has(otherFamilyHoldingId)).toBe(false)
+    const all = [...byHolding.values()].flatMap((list) => list.map((c) => c.memberId))
     expect(all).not.toContain(members['Dev'])
   })
 

@@ -492,16 +492,28 @@ describe('runReminderSweep', () => {
 
     async function cover(holdingId: string, familyId: string, memberIds: string[]) {
       const { error } = await admin.from('holding_covered_members').insert(
-        memberIds.map((member_id) => ({
+        memberIds.map((member_id, position) => ({
           holding_id: holdingId,
           family_id: familyId,
           member_id,
           amount: 500_000,
+          position,
         })),
       )
       if (error) throw new Error(error.message)
     }
 
+    // What this test does NOT catch, and why its two siblings matter: the
+    // sweep upserts into `reminder_log`, which is unique on
+    // `(due_instance_id, days_before, recipient_type)` with ignoreDuplicates.
+    // A regression that merely *appended* the covered people's mobiles as
+    // further `client` rows would be deduped away by that constraint, so the
+    // length assertion below would still read 2. The shapes that would
+    // actually fail are a covered person arriving where there is no
+    // policyholder to be deduped against (the next test), and one arriving as
+    // the policyholder's replacement (the soft-delete test in
+    // soft-delete.test.ts, which asserts the mobile, not just the count).
+    // Anyone editing these three should keep that division intact.
     it('queues the advisor and the policyholder only, never a covered person', async () => {
       const family = await insertFamily('Sweep fixture — covered people', advisorId)
       const policyholder = await insertMember(family, 'Policyholder', POLICYHOLDER_MOBILE, true)
