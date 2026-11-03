@@ -21,6 +21,7 @@ const holdings = [
     dueFrequency: 'annual' as const,
     remindersEnabled: true,
     details: { sub_category: 'health', insured_asset: 'Family floater', policy_type: 'Floater' },
+    coveredMembers: [],
   },
 ]
 

@@ -21,6 +21,7 @@ const holdings = [
     dueFrequency: 'one_time' as const,
     remindersEnabled: true,
     details: { asset_type: 'Fixed deposit', interest_rate: 7.1 },
+    coveredMembers: [],
   },
 ]
 

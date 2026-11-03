@@ -21,6 +21,7 @@ const holdings = [
     dueFrequency: 'monthly' as const,
     remindersEnabled: false,
     details: { target_goal: 5000000, folio_number: 'F/9912' },
+    coveredMembers: [],
   },
 ]
 

@@ -21,6 +21,7 @@ const holdings = [
     dueFrequency: 'annual' as const,
     remindersEnabled: true,
     details: { policy_number: 'P/1234', term_years: 20 },
+    coveredMembers: [],
   },
 ]
 

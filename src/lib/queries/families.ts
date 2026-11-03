@@ -3,6 +3,7 @@ import type { Database } from '@/lib/db/types.generated'
 import type { HoldingCategory } from '@/lib/validation/holdings'
 import type { DueFrequency } from '@/lib/domain/due-dates'
 import { fetchPage, type Page } from './paging'
+import { listCoveredMembers, type CoveredMember } from './covered-members'
 
 // Re-exported rather than redeclared: HoldingCategory is derived from the Zod
 // detail schemas (keyof typeof holdingDetailSchemas) and DueFrequency from the
@@ -77,6 +78,8 @@ export interface Holding {
   remindersEnabled: boolean
   /** Raw JSONB. Parsed by the owning category section, so one bad row does not fail the page. */
   details: unknown
+  /** Who a health policy covers, in policy-schedule order. Empty for every other holding. */
+  coveredMembers: CoveredMember[]
 }
 
 /**
@@ -259,6 +262,10 @@ export async function listHoldings(
 
   if (error) throw new Error(`holding listing failed: ${error.message}`)
 
+  // A second round trip rather than an embedded select, which would turn the
+  // holdings query into a join and change its row shape.
+  const covered = await listCoveredMembers(client, familyId)
+
   return (data ?? []).map((row) => ({
     id: row.id,
     familyId: row.family_id,
@@ -274,5 +281,6 @@ export async function listHoldings(
     dueFrequency: row.due_frequency as DueFrequency,
     remindersEnabled: row.reminders_enabled,
     details: row.details,
+    coveredMembers: covered.get(row.id) ?? [],
   }))
 }
