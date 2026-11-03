@@ -272,10 +272,12 @@ export async function createHolding(familyId: string, input: unknown): Promise<A
 
   if (error) return fromPostgrestError(error)
 
+  // Before the covered-set result, for the same reason as in updateHolding:
+  // the holding is saved either way, so its schedule is built either way.
+  await refreshSchedule(supabase, data!.id)
+
   const coveredError = await writeCoveredRows(supabase, data!.id, covered.rows)
   if (coveredError) return coveredError
-
-  await refreshSchedule(supabase, data!.id)
 
   revalidatePath(`/families/${familyId}`)
   return { ok: true, id: data!.id }
@@ -388,10 +390,14 @@ export async function updateHolding(
     return schedule ? DUE_DATE_MOVED_ERROR : fromEmptyWrite()
   }
 
+  // Before the covered-set result is acted on: the holding itself is written,
+  // so its schedule is already out of date whether or not the covered rows
+  // went in. Returning first left the due instances stale until the next
+  // daily reconcile.
+  await refreshSchedule(supabase, id)
+
   const coveredError = await writeCoveredRows(supabase, id, covered.rows)
   if (coveredError) return coveredError
-
-  await refreshSchedule(supabase, id)
 
   revalidatePath(`/families/${familyId}`)
   return { ok: true, id }
