@@ -196,6 +196,22 @@ describe('CoveredMembers', () => {
     expect(screen.getByLabelText('Priya')).toBeChecked()
   })
 
+  it('hides the single Coverage box under multi-individual cover', () => {
+    // Under multi-individual the cover lives entirely on the per-person rows
+    // and principal_amount is not written, so the read view ignores it. Left
+    // on screen, the habitual Coverage box takes a figure that is stored and
+    // then never shown anywhere.
+    renderSection()
+    openNewPolicy()
+    expect(screen.getByLabelText('Coverage')).toBeInTheDocument()
+
+    chooseCoverType('multi_individual')
+    expect(screen.queryByLabelText('Coverage')).not.toBeInTheDocument()
+
+    chooseCoverType('floater')
+    expect(screen.getByLabelText('Coverage')).toBeInTheDocument()
+  })
+
   it('shows the cover type only for the health category', () => {
     renderSection()
     openNewPolicy()

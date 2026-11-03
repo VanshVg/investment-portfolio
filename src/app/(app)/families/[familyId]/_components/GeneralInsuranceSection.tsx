@@ -56,6 +56,15 @@ function isHealth(draft: HoldingDraft): boolean {
 }
 
 /**
+ * Whether the per-person sums replace the policy's single coverage figure.
+ * Tied to the sub-category as well as the cover type, because a draft switched
+ * away from health keeps the cover type it had — hidden, not cleared.
+ */
+function hasPerPersonSums(draft: HoldingDraft): boolean {
+  return isHealth(draft) && coverTypeOf(draft) === 'multi_individual'
+}
+
+/**
  * The row as it is saved. A vehicle policy insures one vehicle, so it goes out
  * with nobody covered and no cover type — a list or a cover type left behind
  * by a category change is a fact about the row that is not true, and the
@@ -204,13 +213,22 @@ export function GeneralInsuranceSection({
             error={errors.label}
             className="md:col-span-2"
           />
-          <MoneyInput
-            id="gi-coverage"
-            label="Coverage"
-            value={draft.principalAmount}
-            onChange={(principalAmount) => set({ principalAmount })}
-            error={errors.principalAmount}
-          />
+          {/* Several people on their own sums have no single coverage figure:
+              the amounts live on the per-person rows and principal_amount is
+              not written, so the read view ignores it. Left on screen, the
+              habitual Coverage box takes a number that is stored and then
+              never shown. Hidden rather than disabled, as the two health
+              controls below are — but kept while it carries a rejection,
+              which a figure typed before the switch still can. */}
+          {(!hasPerPersonSums(draft) || errors.principalAmount) && (
+            <MoneyInput
+              id="gi-coverage"
+              label="Coverage"
+              value={draft.principalAmount}
+              onChange={(principalAmount) => set({ principalAmount })}
+              error={errors.principalAmount}
+            />
+          )}
           <MoneyInput
             id="gi-premium"
             label="Premium"
