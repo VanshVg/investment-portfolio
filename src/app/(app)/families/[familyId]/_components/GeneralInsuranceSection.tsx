@@ -127,8 +127,17 @@ export function GeneralInsuranceSection({
       renderRead={(row) => {
         const details = (row.details ?? {}) as Record<string, unknown>
         const insuredAsset = String(details.insured_asset ?? '').trim()
-        const multi = coverTypeOf(toHoldingDraft(row)) === 'multi_individual'
+        const draft = toHoldingDraft(row)
+        const coverType = isHealth(draft) ? coverTypeOf(draft) : null
+        const multi = coverType === 'multi_individual'
         const total = multi ? totalCovered(row.coveredMembers) : null
+        // Rows are only ever meaningful where the form offers a control for
+        // them: on health, under a cover type that lists people. A row left
+        // behind by a category change, or the single row individual cover
+        // accepts, would otherwise print names this policy does not stand for
+        // — in the individual case, the same name the Member column shows.
+        const namesCovered =
+          coverType !== null && coverType !== 'individual' && row.coveredMembers.length > 0
         return (
           <>
             <td className={`whitespace-nowrap ${CELL}`}>{nameOf(row.memberId)}</td>
@@ -143,7 +152,7 @@ export function GeneralInsuranceSection({
                 {insuredAsset && insuredAsset !== row.label && <span> · {insuredAsset}</span>}
                 {/* Removed people stay named: they are on the insurer's
                     schedule whether or not they are still in the family. */}
-                {row.coveredMembers.length > 0 && (
+                {namesCovered && (
                   <span> · {row.coveredMembers.map((entry) => nameOf(entry.memberId)).join(', ')}</span>
                 )}
               </span>

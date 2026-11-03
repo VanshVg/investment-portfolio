@@ -137,10 +137,12 @@ type CoveredRow = { member_id: string; amount: number | null }
  * Checks the covered list of a save and turns it into the rows the replace
  * function reads. Runs before the holding write so a rejection writes nothing.
  *
- * Returns `rows: undefined` when the input carries no `coveredMembers` at
- * all: the caller must then not touch the covered set, because the database
- * function refuses a null and every existing holding form sends none. An
- * explicit empty list is different -- it means "clear the set" and is passed on.
+ * Returns `rows: undefined` when the covered set must not be touched at all:
+ * the input carries no `coveredMembers` (the database function refuses a null,
+ * and a caller that never mentions the list cannot mean to empty it), or the
+ * category is one that can never have had a set. An explicit empty list on a
+ * general-insurance row is different -- it means "clear the set", and is
+ * passed on as `[]`.
  */
 async function prepareCoveredRows(
   supabase: SupabaseClient<Database>,
@@ -162,8 +164,14 @@ async function prepareCoveredRows(
           'Only a health policy can cover several people. Remove the covered members and save again.',
       }
     }
-    // Nothing to write: [] would clear a set when only the sub-category changed.
-    return { rows: undefined }
+    // A general-insurance row may have been health until this save, and the
+    // form stops offering the covered control the moment it is not — so the
+    // empty list has to be written, or the rows it no longer admits to
+    // covering stay behind with no way to remove them. The other three
+    // categories can never have had a set (the covered control is
+    // general-insurance only, and updateHolding refuses a category change),
+    // so they skip the call rather than paying a round trip to delete nothing.
+    return { rows: value.category === 'general_insurance' ? [] : undefined }
   }
 
   // An empty list has nothing to check; one query answers the whole list.

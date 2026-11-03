@@ -359,6 +359,42 @@ describe('Workspace row', () => {
     expect(coverageOf('Star Family Health')).toHaveTextContent('₹7,50,000')
   })
 
+  it('names nobody and totals nothing on a row that is no longer health', () => {
+    // Belt and braces for the save that clears the rows: a row whose category
+    // has left health must not print people it no longer covers, and must
+    // show its own Coverage figure rather than a covered total.
+    renderSection({
+      holdings: [
+        healthHolding({
+          label: 'GJ-01-AB-1234',
+          principalAmount: 400000,
+          details: { sub_category: 'vehicle', insured_asset: 'GJ-01-AB-1234' },
+          coveredMembers: trio,
+        }),
+      ],
+    })
+    const policy = screen.getByText('GJ-01-AB-1234').closest('td')!
+    expect(policy).toHaveTextContent('Vehicle')
+    expect(policy).not.toHaveTextContent('Priya')
+    expect(coverageOf('GJ-01-AB-1234')).toHaveTextContent('₹4,00,000')
+  })
+
+  it('does not name the covered person again under individual cover', () => {
+    // One covered row is accepted under individual cover, but the form never
+    // shows it — and the Member column already names that person, so printing
+    // them beside the policy name says the same thing twice.
+    renderSection({
+      holdings: [
+        healthHolding({
+          label: 'Solo plan',
+          details: { sub_category: 'health', cover_type: 'individual' },
+          coveredMembers: [{ memberId: PRIYA, amount: 500000 }],
+        }),
+      ],
+    })
+    expect(screen.getByText('Solo plan').closest('td')!).not.toHaveTextContent('Priya')
+  })
+
   it('shows the holding’s own coverage for floater and individual', () => {
     renderSection({
       holdings: [

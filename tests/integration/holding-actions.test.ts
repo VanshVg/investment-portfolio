@@ -1464,7 +1464,11 @@ describe('covered members on a health policy', () => {
     expect(await holdingCount('Absent cover type')).toBe(0)
   })
 
-  it('makes no rpc call for a non-health holding with an empty list, and leaves the set alone', async () => {
+  it('clears the covered set when a policy is switched away from health', async () => {
+    // The form stops rendering the covered control the moment the category
+    // leaves health, so the advisor has no way to empty the list by hand.
+    // Skipping the write here left the rows in place and the workspace row
+    // naming people a vehicle policy does not cover.
     const id = await create(
       healthInput(
         {
@@ -1478,7 +1482,7 @@ describe('covered members on a health policy', () => {
         'multi_individual',
       ),
     )
-    const before = await coveredRows(id)
+    expect(await coveredRows(id)).toHaveLength(2)
 
     const client = await signedInClient(EMAIL, PASSWORD)
     const rpc = vi.spyOn(client, 'rpc')
@@ -1490,7 +1494,34 @@ describe('covered members on a health policy', () => {
     input.details.sub_category = 'vehicle'
     const result = await updateHolding(id, coverFamilyId, input)
     expect(result.ok).toBe(true)
-    expect(rpc).not.toHaveBeenCalled()
-    expect(await coveredRows(id)).toEqual(before)
+    expect(rpc).toHaveBeenCalledWith('replace_holding_covered_members', {
+      p_holding_id: id,
+      p_rows: [],
+    })
+    expect(await coveredRows(id)).toEqual([])
+  })
+
+  it('makes no rpc call for a category that can never have covered people', async () => {
+    // Life, mutual funds and fixed income all send the empty list their draft
+    // starts with, and `updateHolding` refuses a category change — so none of
+    // them can be carrying a covered set to clear. Clearing nothing on every
+    // save of every other category would be a round trip for no reason.
+    const other = [
+      { category: 'life_insurance' as const, details: { plan_type: 'Term' } },
+      { category: 'mutual_fund' as const, details: { target_goal: 1_000_000 } },
+      { category: 'fixed_income' as const, details: { asset_type: 'FD' } },
+    ]
+    for (const { category, details } of other) {
+      const client = await signedInClient(EMAIL, PASSWORD)
+      const rpc = vi.spyOn(client, 'rpc')
+      mockCreateServerSupabase.mockImplementationOnce(async () => client)
+      const result = await createHolding(coverFamilyId, {
+        ...healthInput({ label: `No-rpc ${category}`, coveredMembers: [] }),
+        category,
+        details,
+      })
+      expect(result.ok).toBe(true)
+      expect(rpc).not.toHaveBeenCalled()
+    }
   })
 })
