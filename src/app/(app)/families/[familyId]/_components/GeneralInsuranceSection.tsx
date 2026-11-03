@@ -39,6 +39,17 @@ function coverTypeOf(draft: HoldingDraft): string {
   return detail(draft, 'cover_type') || 'individual'
 }
 
+/**
+ * What the Coverage column shows for several people on their own sums: the
+ * sum of what each is insured for. Null when no one has an amount, so the
+ * column can show a dash: formatINR renders a missing amount as ₹0, which
+ * would claim the policy insures nobody for anything.
+ */
+function totalCovered(covered: Holding['coveredMembers']): number | null {
+  const amounts = covered.map((entry) => entry.amount).filter((amount): amount is number => amount !== null)
+  return amounts.length === 0 ? null : amounts.reduce((sum, amount) => sum + amount, 0)
+}
+
 /** Only health cover is written on several people at once. */
 function isHealth(draft: HoldingDraft): boolean {
   return detail(draft, 'sub_category') === 'health'
@@ -116,6 +127,8 @@ export function GeneralInsuranceSection({
       renderRead={(row) => {
         const details = (row.details ?? {}) as Record<string, unknown>
         const insuredAsset = String(details.insured_asset ?? '').trim()
+        const multi = coverTypeOf(toHoldingDraft(row)) === 'multi_individual'
+        const total = multi ? totalCovered(row.coveredMembers) : null
         return (
           <>
             <td className={`whitespace-nowrap ${CELL}`}>{nameOf(row.memberId)}</td>
@@ -128,9 +141,16 @@ export function GeneralInsuranceSection({
                     routinely the same string — the registration number — and
                     printing it twice is noise, not information. */}
                 {insuredAsset && insuredAsset !== row.label && <span> · {insuredAsset}</span>}
+                {/* Removed people stay named: they are on the insurer's
+                    schedule whether or not they are still in the family. */}
+                {row.coveredMembers.length > 0 && (
+                  <span> · {row.coveredMembers.map((entry) => nameOf(entry.memberId)).join(', ')}</span>
+                )}
               </span>
             </td>
-            <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>{formatINR(row.principalAmount)}</td>
+            <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>
+              {multi ? (total === null ? '—' : formatINR(total)) : formatINR(row.principalAmount)}
+            </td>
             <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>{formatINR(row.periodicAmount)}</td>
             <td className={`whitespace-nowrap ${CELL} font-mono`}>
               {row.nextDueDate ? formatDMY(row.nextDueDate) : '—'}

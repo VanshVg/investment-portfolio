@@ -305,3 +305,64 @@ describe("the covered list's error slot", () => {
     )
   })
 })
+
+describe('Workspace row', () => {
+  const trio = [
+    { memberId: PRIYA, amount: 500000 },
+    { memberId: RAHUL, amount: 500000 },
+    { memberId: NILESH, amount: 500000 },
+  ]
+  const coverageOf = (label: string) =>
+    screen.getByText(label).closest('tr')!.querySelectorAll('td')[2]
+
+  it('names the covered people under the policy name', () => {
+    renderSection({ holdings: [healthHolding({ coveredMembers: trio })] })
+    const policy = screen.getByText('Star Family Health').closest('td')!
+    expect(policy).toHaveTextContent('Health · Family · Priya, Rahul, Nilesh (removed)')
+  })
+
+  it('totals the per-person amounts in the Coverage column for multi-individual', () => {
+    renderSection({ holdings: [healthHolding({ principalAmount: 999000, coveredMembers: trio })] })
+    expect(coverageOf('Star Family Health')).toHaveTextContent('₹15,00,000')
+  })
+
+  it('shows an em dash, not zero, when multi-individual has no amounts', () => {
+    renderSection({
+      holdings: [
+        healthHolding({
+          principalAmount: 1500000,
+          coveredMembers: [
+            { memberId: PRIYA, amount: null },
+            { memberId: RAHUL, amount: null },
+          ],
+        }),
+      ],
+    })
+    const coverage = coverageOf('Star Family Health')
+    expect(coverage).toHaveTextContent('—')
+    expect(coverage).not.toHaveTextContent('0')
+  })
+
+  it('shows the holding’s own coverage for floater and individual', () => {
+    renderSection({
+      holdings: [
+        healthHolding({
+          id: 'a',
+          label: 'Floater plan',
+          principalAmount: 700000,
+          details: { sub_category: 'health', cover_type: 'floater' },
+          coveredMembers: [{ memberId: PRIYA, amount: 100000 }],
+        }),
+        healthHolding({
+          id: 'b',
+          label: 'Solo plan',
+          principalAmount: 300000,
+          details: { sub_category: 'health' },
+          coveredMembers: [],
+        }),
+      ],
+    })
+    expect(coverageOf('Floater plan')).toHaveTextContent('₹7,00,000')
+    expect(coverageOf('Solo plan')).toHaveTextContent('₹3,00,000')
+  })
+})
