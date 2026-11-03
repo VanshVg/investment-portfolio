@@ -237,7 +237,7 @@ describe("the covered list's error slot", () => {
     expect(Object.keys(mapped.fieldErrors ?? {})).toEqual(['coveredMembers.1.memberId'])
   })
 
-  it('shows a per-person rejection under the list', async () => {
+  it('shows a per-person rejection under the list, associated with it', async () => {
     const fieldErrors = { 'coveredMembers.0.amount': 'Use at most two decimal places.' }
     renderSection({ createHolding: async () => ({ ok: false as const, fieldErrors }) })
     openNewPolicy()
@@ -245,9 +245,9 @@ describe("the covered list's error slot", () => {
     fireEvent.click(screen.getByLabelText('Priya'))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    await waitFor(() =>
-      expect(screen.getByText('Use at most two decimal places.')).toBeInTheDocument(),
-    )
+    const message = await screen.findByText('Use at most two decimal places.')
+    const group = screen.getByRole('group')
+    expect(group).toHaveAttribute('aria-describedby', message.id)
   })
 
   it('shows a rejection even when the list itself is hidden', async () => {
