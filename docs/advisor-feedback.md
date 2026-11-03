@@ -1,7 +1,8 @@
 # Advisor review feedback
 
 From the advisor's walkthrough of the app. Recorded as given, with what each
-item implies for the schema or the UI. Nothing here is built yet.
+item implies for the schema or the UI. Items marked built are noted in place;
+the rest are not built yet.
 
 Three of these answer questions the importer was blocked on — see
 `docs/importer-questions.md`.
@@ -15,11 +16,16 @@ from the date of birth, not stored, or it is wrong within a year. Both the life
 and general sheets carry an address, and the general sheet carries a date of
 birth, so this also unblocks importing columns that currently have nowhere to go.
 
-**Multi-select for family members.**
+**Multi-select for family members.** *Built, for health general insurance only.*
 Today `holdings.member_id` is a single nullable reference. He wants a holding to
 cover several people. This is the largest change in the list: it needs a join
 table, and it ripples into who a reminder is sent to, the soft-delete rules for a
 removed member, and the renewals listing's member filter.
+Built as a join table (`holding_covered_members`) on health policies. The advisor was
+asked whether life, mutual funds or fixed income needed several people and said
+to keep those single for now; the join table does not prevent extending it later.
+The renewals member filter still matches the policyholder only — see T15 in
+`docs/follow-ups.md`.
 
 ## Life insurance
 
@@ -34,11 +40,12 @@ it confirms single premium is a first-class choice rather than an absence.
 
 ## General insurance
 
-**Health only: individual, multi-individual, or floater** — with a table showing
+**Health only: individual, multi-individual, or floater** *(built)* — with a table showing
 the amount per person. A floater shares one sum assured across several people; a
 multi-individual gives each person their own amount, which may or may not match.
 This needs the member multi-select above plus a per-member amount, so the two
 items have to be built together.
+Built together: the cover type and a per-person amount table on health policies.
 
 **Remove insured asset from health.**
 `generalInsuranceDetails.insured_asset` is currently required for every

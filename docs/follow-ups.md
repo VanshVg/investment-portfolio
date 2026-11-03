@@ -284,3 +284,55 @@ today is a manual hard delete in the database. `consent_events` and
 of the system. With no deleted-items screen in the app, the likely shape is a
 scripted, reviewed hard delete run by whoever operates the database, covering
 the tables above.
+
+## T15. The renewals member filter matches the policyholder only, not people a policy covers
+
+A health policy can now name several covered members (`holding_covered_members`). The
+original design widened the renewals page's member filter to match them too, so
+filtering by a person would find every policy that covers them, not only the
+ones held in their name. That was cut from the build. Today, filtering renewals
+by a member matches policies where that person is the member (the policyholder)
+and nothing else.
+
+**Why it was cut:** it cannot be written as one `due_instances` query.
+PostgREST's `.or()` works on the top-level table only, and a filter on an
+embedded resource is an inner join, which makes it an AND, not an OR — so
+"policyholder OR covered" has no expression in the single query `listRenewals`
+uses. Merging two queries in memory is ruled out, because `listRenewals` has to
+keep its exact count and its `(due_date, id)` ordering for the pagination to be
+correct. What is left is a database view, an RPC, or a denormalised column on
+`holdings`, and each of those needs its own RLS reasoning against `is_admin()`
+rather than inheriting the table policies.
+
+**Trigger:** the advisor reporting that a policy he expected to find under a
+family member's name did not appear. This gets more likely as multi-individual
+health policies accumulate.
+
+## T16. `formatINR(null)` shows "₹0", which reads as "no cover" when the figure is just missing
+
+`formatINR` in `src/lib/domain/money.ts` is `RUPEES.format(Math.round(value ?? 0))`,
+so a null amount renders as "₹0", not a dash. All four holding sections call it
+bare for their coverage and premium columns:
+
+- `src/app/(app)/families/[familyId]/_components/LifeInsuranceSection.tsx:59-60`
+- `src/app/(app)/families/[familyId]/_components/GeneralInsuranceSection.tsx:154`
+- `src/app/(app)/families/[familyId]/_components/MutualFundSection.tsx:61-62`
+- `src/app/(app)/families/[familyId]/_components/FixedIncomeSection.tsx:82`
+
+A policy with no amount recorded therefore displays "₹0", which asserts the
+policy has no cover rather than that the figure is unknown. This predates the
+health-cover work and was left alone there.
+
+**Why it matters now:** in the advisor's own sample Excel export, 632 of 1,434
+life insurance rows (44 per cent) have a blank sum assured. An import today
+would render nearly half his life book as ₹0 cover.
+
+**Fix shape:** either a null-aware formatter used by the display layer, or an
+explicit null branch at each of the four call sites. The health-cover work took
+the second approach for its own new total (the multi-individual case in
+`GeneralInsuranceSection.tsx`) and deliberately left `money.ts` alone, because
+the other three sections depend on today's behaviour and changing it under them
+was out of scope.
+
+**Trigger:** the Excel importer landing any holdings with blank amounts, which
+the sample export guarantees it will.
