@@ -92,8 +92,14 @@ each month — see the design doc for how.
 ## New: demat accounts
 
 Company name (required), family member (required), BO ID. Not one of the four
-existing categories. Needs a decision: a fifth category, or a sub-type of fixed
-income.
+existing categories.
+
+**Decided: a fifth category.** A demat account carries no amount and no due date,
+so it sits outside the renewals machinery entirely. Filing it as a fixed-income
+sub-type would need no migration, but it would inherit that section's maturity
+amount, interest rate and payout frequency — none of which apply — and would land
+demat rows in a section built around deposits that mature. The cost is a migration
+that extends `holding_category` and one new section component.
 
 ## Also raised
 
