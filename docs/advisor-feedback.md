@@ -62,7 +62,23 @@ no asset to name.
   **amount**.
 
 `mutualFundDetails` has no type field, and `principal_amount` is what current
-value maps to today, so removing it needs a decision about existing rows.
+value maps to today.
+
+**Decided: current value becomes invested amount.** Removing the figure outright
+would strand the goal-gap. `computeGoalGap` in `src/lib/domain/goal-gap.ts` takes
+the combined current value as its starting corpus; it is written and unit-tested
+but **not yet called from any page**, so the goal-gap panel the brief asks for is
+still unbuilt. Dropping the figure now would leave that calculation with no input
+to read, and a panel solving every family's required SIP from a zero corpus
+overstates the shortfall. Invested amount is stable to type, needs no market
+feed, and keeps the projection meaningful — at the cost of compounding cost basis
+rather than market value, which is the trade for not maintaining a daily figure.
+
+No existing-rows decision is needed: no real client data has been entered yet, so
+this is a rename, not a migration.
+
+Invested amount should also **keep itself up to date** rather than being retyped
+each month — see the design doc for how.
 
 ## Fixed income
 

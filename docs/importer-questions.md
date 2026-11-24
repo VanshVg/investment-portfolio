@@ -86,13 +86,17 @@ The reminders need numbers, and most rows have none.
 
 ## Reminder timing
 
-Still undecided, and needed before the first reminder goes out.
+Needed before the first reminder goes out. The cadence question is answered; the
+windows are not.
 
 - **How many days before a due date, and how many reminders?** Thirty days and
   fifteen is the common pattern; his call.
-- Should a monthly or quarterly premium prompt a reminder every cycle, or only
-  once a year? Nearly half the life book is half-yearly or monthly, so this sets
-  whether he gets a handful of messages a month or a few hundred.
+- ~~Should a monthly or quarterly premium prompt a reminder every cycle, or only
+  once a year?~~ **Answered: every cycle.** A half-yearly policy reminds twice a
+  year, a monthly one twelve times. This does not flood his own WhatsApp — the
+  sweep already collapses the advisor's rows into one daily summary with counts
+  (`advisor_daily_summary`), so the effect lands on the Renewals page volume and
+  on the client-facing message count, which is consent-gated anyway.
 
 ## The general insurance sheet
 
