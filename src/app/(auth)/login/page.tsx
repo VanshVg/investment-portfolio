@@ -1,7 +1,8 @@
+import { CARD } from '@/components/ui/styles'
 import { BRAND } from '@/config/brand'
 import { LoginForm } from './LoginForm'
 
-export const metadata = { title: `Sign in — ${BRAND.name}` }
+export const metadata = { title: 'Sign in' }
 
 export default function LoginPage() {
   return (
@@ -18,7 +19,7 @@ export default function LoginPage() {
           <p className="mt-1 text-[12.5px] text-ink-soft">{BRAND.tagline}</p>
         </div>
 
-        <div className="rounded-md border border-line bg-paper-raised p-6">
+        <div className={`${CARD} p-6`}>
           <LoginForm />
         </div>
       </div>

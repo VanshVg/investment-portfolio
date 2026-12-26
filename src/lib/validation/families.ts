@@ -8,6 +8,8 @@ export const familyInput = z.object({
   headName: optionalText(MAX_LENGTH.name),
   headMobile: optionalIndianMobile,
   notes: optionalText(MAX_LENGTH.note),
+  // Absent leaves the stored address alone; blank clears it.
+  address: optionalText(MAX_LENGTH.note).optional(),
   goalHorizonYears: z.coerce
     .number({ error: 'Enter the horizon in years.' })
     .int('Whole years only.')

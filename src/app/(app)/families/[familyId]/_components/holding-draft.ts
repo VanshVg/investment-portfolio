@@ -1,3 +1,4 @@
+import type { CoveredMember } from '@/lib/queries/covered-members'
 import type { DueFrequency, Holding, ManagedBy } from '@/lib/queries/families'
 
 /**
@@ -18,6 +19,12 @@ export interface HoldingDraft {
   details: Record<string, unknown>
   /** The due date when the editor opened; null for a new record. */
   openedDueDate: string | null
+  /**
+   * The people this policy covers, each with their own sum insured. Only the
+   * general-insurance editor offers a control for it; the other three carry
+   * the empty list they start with, which the saving action ignores.
+   */
+  coveredMembers: CoveredMember[]
 }
 
 export function emptyHoldingDraft(): HoldingDraft {
@@ -33,6 +40,7 @@ export function emptyHoldingDraft(): HoldingDraft {
     remindersEnabled: true,
     details: {},
     openedDueDate: null,
+    coveredMembers: [],
   }
 }
 
@@ -49,6 +57,9 @@ export function toHoldingDraft(holding: Holding): HoldingDraft {
     remindersEnabled: holding.remindersEnabled,
     details: (holding.details as Record<string, unknown>) ?? {},
     openedDueDate: holding.nextDueDate,
+    // Copied, not shared: the editor edits the draft, and a rejected save
+    // leaves the row on screen as it was read.
+    coveredMembers: holding.coveredMembers.map((entry) => ({ ...entry })),
   }
 }
 
@@ -77,4 +88,21 @@ export function setDetail(
  */
 export function detailError(errors: Record<string, string>, key: string): string | undefined {
   return errors[`details.${key}`]
+}
+
+/**
+ * The covered list's error, wherever on the list it landed.
+ *
+ * `fromZodError` keys by the full dotted path, so the rules on the list as a
+ * whole arrive under `coveredMembers` (the 25-person cap) while a per-person
+ * rule arrives under `coveredMembers.<index>.<field>` — the duplicate check
+ * reports exactly `coveredMembers.1.memberId`. The list is one control and
+ * shows one message for all of them, because the alternative is a message
+ * per row, which has nowhere to render on the cover types that show no rows.
+ */
+export function coveredMembersError(errors: Record<string, string>): string | undefined {
+  const key = Object.keys(errors).find(
+    (candidate) => candidate === 'coveredMembers' || candidate.startsWith('coveredMembers.'),
+  )
+  return key === undefined ? undefined : errors[key]
 }

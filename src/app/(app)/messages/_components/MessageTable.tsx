@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { formatDateTimeIST } from '@/lib/domain/dates'
 import type { MessageRow } from '@/lib/queries/messages'
-import { FULL_ROW, TABLE, TABLE_HEAD_ROW, TABLE_WRAP, TD, TH } from '@/components/ui/styles'
+import { EMPTY_LIST, TABLE, TABLE_HEAD_ROW, TABLE_WRAP, TD, TH } from '@/components/ui/styles'
 
 const PILL = 'inline-block rounded-full px-2 py-0.5 text-[11px] font-medium'
 
@@ -19,20 +19,22 @@ export function MessageTable({ rows, emptyMessage }: { rows: MessageRow[]; empty
   return (
     <div className={`mt-3 ${TABLE_WRAP}`}>
       <table className={TABLE}>
-        <thead>
-          <tr className={TABLE_HEAD_ROW}>
-            <th className={TH}>When</th>
-            <th className={TH}>Household</th>
-            <th className={TH}>Policy</th>
-            <th className={TH}>To</th>
-            <th className={TH}>Status</th>
-          </tr>
-        </thead>
+        {rows.length > 0 && (
+          <thead>
+            <tr className={TABLE_HEAD_ROW}>
+              <th className={TH}>When</th>
+              <th className={TH}>Household</th>
+              <th className={TH}>Policy</th>
+              <th className={TH}>To</th>
+              <th className={TH}>Status</th>
+            </tr>
+          </thead>
+        )}
         <tbody>
           {rows.length === 0 && (
             <tr>
               <td colSpan={5} className="p-0">
-                <p className={`${FULL_ROW} px-3 py-8 text-center text-ink-soft`}>{emptyMessage}</p>
+                <p className={EMPTY_LIST}>{emptyMessage}</p>
               </td>
             </tr>
           )}

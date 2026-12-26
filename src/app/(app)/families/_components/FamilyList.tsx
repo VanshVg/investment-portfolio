@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { EditableSection, SNUG } from '@/components/ledger/EditableSection'
+import { Missing } from '@/components/ledger/Missing'
 import { TextField } from '@/components/ledger/Field'
 import { formatDMY } from '@/lib/domain/dates'
 import type { FamilySummary } from '@/lib/queries/families'
@@ -59,12 +60,12 @@ export function FamilyList({
               {row.name}
             </Link>
           </td>
-          <td className={CELL}>{row.headName ?? '—'}</td>
-          <td className={`whitespace-nowrap ${CELL} font-mono`}>{row.headMobile ?? '—'}</td>
+          <td className={CELL}>{row.headName ?? <Missing />}</td>
+          <td className={`whitespace-nowrap ${CELL} font-mono`}>{row.headMobile ?? <Missing />}</td>
           <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>{row.memberCount}</td>
           <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>{row.holdingCount}</td>
           <td className={`whitespace-nowrap ${CELL} font-mono`}>
-            {row.nextDueDate ? formatDMY(row.nextDueDate) : '—'}
+            {row.nextDueDate ? formatDMY(row.nextDueDate) : <Missing>Nothing due</Missing>}
           </td>
         </>
       )}
@@ -77,7 +78,7 @@ export function FamilyList({
             value={draft.name}
             onChange={(name) => set({ name })}
             error={errors.name}
-            placeholder="e.g. Patel — Rajeshkumar"
+            placeholder="e.g. Rajeshkumar Patel family"
             className="md:col-span-2"
           />
           <TextField

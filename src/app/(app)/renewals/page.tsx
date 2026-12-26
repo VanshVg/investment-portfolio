@@ -14,6 +14,8 @@ import { markRenewed, setPaymentStatus } from './actions'
 const PERIOD_PAGE_SIZE = 50
 const OVERDUE_PAGE_SIZE = 25
 
+export const metadata = { title: 'Renewals' }
+
 export default async function RenewalsPage({
   searchParams,
 }: {
@@ -52,7 +54,7 @@ export default async function RenewalsPage({
     <div>
       <PageHeader
         title="Renewals"
-        description="Everything due across every household you track — external entries are cross-sell openings, not servicing work."
+        description="Everything due across every household you track. External entries are cross-sell openings, not servicing work."
       />
 
       <RenewalFilters filters={filters} families={families} members={members} />

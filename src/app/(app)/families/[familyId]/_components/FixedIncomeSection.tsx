@@ -3,10 +3,13 @@
 import { EditableSection, SNUG } from '@/components/ledger/EditableSection'
 import { Field, NumberField, TextField } from '@/components/ledger/Field'
 import { ManagedByPill } from '@/components/ledger/ManagedByPill'
+import { Amount, Missing } from '@/components/ledger/Missing'
 import { MemberSelect, memberName } from '@/components/ledger/MemberSelect'
 import { MoneyInput } from '@/components/ledger/MoneyInput'
 import { DateField } from '@/components/ledger/DateField'
+import { fieldErrorProps } from '@/components/ledger/FieldError'
 import { inputClass } from '@/components/ui/styles'
+import { calculatedMaturity, interestPerPayout } from '@/lib/domain/investments'
 import { formatINR } from '@/lib/domain/money'
 import { formatDMY } from '@/lib/domain/dates'
 import type { DueFrequency, Holding, Member } from '@/lib/queries/families'
@@ -21,14 +24,88 @@ import {
 } from './holding-draft'
 import { CELL, ManagedBySelect, RemindersToggle } from './holding-fields'
 
-/** The stored enum values, shown as words rather than identifiers. */
-const FREQUENCIES: { value: DueFrequency; label: string }[] = [
-  { value: 'one_time', label: 'One-time (matures once)' },
-  { value: 'annual', label: 'Annual' },
-  { value: 'half_yearly', label: 'Half-yearly' },
-  { value: 'quarterly', label: 'Quarterly' },
+type PayoutFrequency = Exclude<DueFrequency, 'one_time'>
+
+const PAYOUT_FREQUENCIES: { value: PayoutFrequency; label: string }[] = [
   { value: 'monthly', label: 'Monthly' },
+  { value: 'quarterly', label: 'Quarterly' },
+  { value: 'half_yearly', label: 'Half-yearly' },
+  { value: 'annual', label: 'Yearly' },
 ]
+
+function payoutFrequencyOf(draft: HoldingDraft): PayoutFrequency {
+  return (detail(draft, 'payout_frequency') || 'quarterly') as PayoutFrequency
+}
+
+const numberIn = (draft: HoldingDraft, key: string): number | null =>
+  detail(draft, key) === '' ? null : Number(detail(draft, key))
+
+function calculated(draft: HoldingDraft): number | null {
+  return calculatedMaturity({
+    principal: draft.principalAmount,
+    ratePercent: numberIn(draft, 'interest_rate'),
+    startDate: detail(draft, 'start_date') || null,
+    maturityDate: draft.nextDueDate,
+    payoutType: detail(draft, 'payout_type') || null,
+  })
+}
+
+/**
+ * The amount shown and used everywhere. A figure typed before this was
+ * calculated stands in only while the terms to work one out are missing.
+ */
+function maturityOf(draft: HoldingDraft): number | null {
+  return calculated(draft) ?? numberIn(draft, 'maturity_amount')
+}
+
+/**
+ * Payout frequency used to be free text ("Quarterly", "Cumulative"). A row
+ * still holding that opens with the choice it describes; anything the lists
+ * have no word for moves to the remarks rather than being lost.
+ */
+function toDraft(row: Holding): HoldingDraft {
+  const draft = toHoldingDraft(row)
+  const typed = detail(draft, 'payout_frequency').trim()
+  if (typed === '' || detail(draft, 'payout_type') !== '') return draft
+
+  const details = { ...draft.details }
+  delete details.payout_frequency
+  const key = typed.toLowerCase().replace(/[\s-]+/g, '_')
+  if (key === 'cumulative') return { ...draft, details: { ...details, payout_type: 'cumulative' } }
+  const known = PAYOUT_FREQUENCIES.find(
+    (option) => option.value === key || option.label.toLowerCase() === typed.toLowerCase(),
+  )
+  if (known) {
+    return { ...draft, details: { ...details, payout_type: 'payout', payout_frequency: known.value } }
+  }
+  const remarks = [detail(draft, 'remarks'), `Payout: ${typed}`].filter(Boolean).join('. ')
+  return { ...draft, details: { ...details, remarks } }
+}
+
+/**
+ * The due date is the maturity date and nothing else, so it happens once:
+ * interest paid along the way is not something to be reminded of.
+ */
+function toSaved(draft: HoldingDraft) {
+  const details = { ...draft.details }
+  if (details.payout_type === 'payout') details.payout_frequency = payoutFrequencyOf(draft)
+  else delete details.payout_frequency
+  if (calculated(draft) !== null) delete details.maturity_amount
+  return { ...draft, details, category: 'fixed_income' as const, dueFrequency: 'one_time' as const }
+}
+
+function payoutHint(draft: HoldingDraft): string | undefined {
+  const rate = numberIn(draft, 'interest_rate')
+  if (draft.principalAmount === null || rate === null) return undefined
+  return `${formatINR(interestPerPayout(draft.principalAmount, rate, payoutFrequencyOf(draft)))} each time`
+}
+
+function maturityHint(draft: HoldingDraft): string {
+  if (calculated(draft) === null) return 'Calculated once the amount, rate, dates and payout type are in.'
+  return detail(draft, 'payout_type') === 'payout'
+    ? 'The invested amount. Interest is paid out along the way.'
+    : 'Calculated, with interest compounded quarterly.'
+}
 
 export function FixedIncomeSection({
   familyId,
@@ -50,7 +127,7 @@ export function FixedIncomeSection({
   return (
     <EditableSection<Holding, HoldingDraft>
       title="Fixed income"
-      description="Deposits, bonds and demat holdings. Maturity dates drive reminders here exactly as renewal dates do for insurance."
+      description="Deposits and bonds. Maturity dates drive reminders here exactly as renewal dates do for insurance."
       columns={[
         { key: 'member', label: 'Member', width: SNUG },
         // Asset type rides under the description rather than in a column of
@@ -67,6 +144,8 @@ export function FixedIncomeSection({
       rowLabel={(row) => row.label}
       renderRead={(row) => {
         const details = (row.details ?? {}) as Record<string, unknown>
+        const draft = toDraft(row)
+        const maturityAmount = maturityOf(draft)
         const assetType = String(details.asset_type ?? '').trim()
         return (
           <>
@@ -78,10 +157,15 @@ export function FixedIncomeSection({
                 <span className="mt-0.5 block text-[11.5px] text-ink-soft">{assetType}</span>
               )}
             </td>
-            <td className={`whitespace-nowrap ${CELL}`}>{row.institution ?? '—'}</td>
-            <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>{formatINR(row.principalAmount)}</td>
+            <td className={`whitespace-nowrap ${CELL}`}>{row.institution ?? <Missing />}</td>
+            <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>
+              <Amount value={row.principalAmount} />
+            </td>
             <td className={`whitespace-nowrap ${CELL} font-mono`}>
-              {row.nextDueDate ? formatDMY(row.nextDueDate) : '—'}
+              {row.nextDueDate ? formatDMY(row.nextDueDate) : <Missing>No date</Missing>}
+              {maturityAmount !== null && (
+                <span className="mt-0.5 block text-[11.5px] text-ink-soft">{formatINR(maturityAmount)}</span>
+              )}
             </td>
             <td className={`whitespace-nowrap ${CELL}`}>
               <ManagedByPill value={row.managedBy} />
@@ -145,15 +229,12 @@ export function FixedIncomeSection({
       )}
       renderDetails={(draft, set, errors) => (
         <>
-          {/* What the deposit pays out; the renewals page shows it as the
-              amount due, falling back to the amount invested when left
-              blank (decision D4). */}
-          <MoneyInput
-            id="fi-maturity-amount"
-            label="Maturity amount"
-            value={detail(draft, 'maturity_amount') === '' ? null : Number(detail(draft, 'maturity_amount'))}
-            onChange={(value) => set(setDetail(draft, 'maturity_amount', value ?? undefined))}
-            error={detailError(errors, 'maturity_amount')}
+          <DateField
+            id="fi-start"
+            label="Start date"
+            value={detail(draft, 'start_date') || null}
+            onChange={(value) => set(setDetail(draft, 'start_date', value ?? undefined))}
+            error={detailError(errors, 'start_date')}
           />
           <NumberField
             id="fi-rate"
@@ -164,28 +245,52 @@ export function FixedIncomeSection({
             onChange={(value) => set(setDetail(draft, 'interest_rate', value))}
             error={detailError(errors, 'interest_rate')}
           />
-          <TextField
-            id="fi-payout"
-            label="Payout frequency"
-            value={detail(draft, 'payout_frequency')}
-            onChange={(value) => set(setDetail(draft, 'payout_frequency', value))}
-            error={detailError(errors, 'payout_frequency')}
-            placeholder="Cumulative, quarterly…"
-          />
-          <Field id="fi-frequency" label="Frequency">
+          <Field id="fi-payout-type" label="Payout type" error={detailError(errors, 'payout_type')}>
             <select
-              id="fi-frequency"
-              value={draft.dueFrequency}
-              onChange={(event) => set({ dueFrequency: event.target.value as DueFrequency })}
+              id="fi-payout-type"
+              value={detail(draft, 'payout_type')}
+              onChange={(event) => set(setDetail(draft, 'payout_type', event.target.value))}
               className={inputClass()}
+              {...fieldErrorProps('fi-payout-type', detailError(errors, 'payout_type'))}
             >
-              {FREQUENCIES.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
+              {/* Only on older rows that never said; a new one starts cumulative. */}
+              {detail(draft, 'payout_type') === '' && <option value="">Not recorded</option>}
+              <option value="cumulative">Cumulative</option>
+              <option value="payout">Payout</option>
             </select>
           </Field>
+          {/* A cumulative deposit pays once, at maturity, so it has no
+              frequency to ask for. Kept while it carries a rejection. */}
+          {(detail(draft, 'payout_type') === 'payout' || detailError(errors, 'payout_frequency')) && (
+            <Field
+              id="fi-payout"
+              label="Payout frequency"
+              hint={payoutHint(draft)}
+              error={detailError(errors, 'payout_frequency')}
+            >
+              <select
+                id="fi-payout"
+                value={payoutFrequencyOf(draft)}
+                onChange={(event) => set(setDetail(draft, 'payout_frequency', event.target.value))}
+                className={inputClass()}
+                {...fieldErrorProps('fi-payout', detailError(errors, 'payout_frequency'))}
+              >
+                {PAYOUT_FREQUENCIES.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <MoneyInput
+            id="fi-maturity-amount"
+            label="Maturity amount"
+            readOnly
+            value={maturityOf(draft)}
+            hint={maturityHint(draft)}
+            error={detailError(errors, 'maturity_amount')}
+          />
           <RemindersToggle
             id="fi-reminders"
             checked={draft.remindersEnabled}
@@ -201,14 +306,13 @@ export function FixedIncomeSection({
           />
         </>
       )}
-      toDraft={toHoldingDraft}
+      toDraft={toDraft}
       emptyDraft={() => {
         const base = emptyHoldingDraft()
-        // An FD matures once. Recurring instruments override this per row.
-        return { ...base, dueFrequency: 'one_time' }
+        return { ...base, dueFrequency: 'one_time', details: { payout_type: 'cumulative' } }
       }}
       onSave={(draft, id) => {
-        const input = { ...draft, category: 'fixed_income' as const }
+        const input = toSaved(draft)
         return id === null ? createHolding(familyId, input) : updateHolding(id, familyId, input)
       }}
       onDelete={(id) => deleteHolding(id, familyId)}

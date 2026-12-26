@@ -289,8 +289,8 @@ describe('runSender, live', () => {
         template: 'advisor_daily_summary',
         params: [
           '2',
-          'WA summary B – WA summary B policy (10-03-2027); ' +
-            'WA summary A – WA summary A policy (15-03-2027)',
+          'WA summary B: WA summary B policy (10-03-2027); ' +
+            'WA summary A: WA summary A policy (15-03-2027)',
           '0',
           RENEWALS_URL,
         ],

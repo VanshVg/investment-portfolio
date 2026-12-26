@@ -216,6 +216,58 @@ describe('soft delete', () => {
     expect(await queuedFor(h.instanceId)).toEqual(['advisor', 'client'])
   })
 
+  it('keeps a covered person who was removed, and still messages the advisor only', async () => {
+    const h = await household('Soft delete — covered')
+    const coveredMobile = '+919812300002'
+    // The policyholder stays; a second, consented member is covered by the policy.
+    const { data: covered } = await admin
+      .from('family_members')
+      .insert({
+        family_id: h.familyId,
+        name: 'Soft delete — covered person',
+        relation: 'spouse',
+        mobile: coveredMobile,
+        whatsapp_consent: true,
+      })
+      .select('id')
+      .single()
+    const { error } = await admin.from('holding_covered_members').insert({
+      holding_id: h.holdingId,
+      family_id: h.familyId,
+      member_id: covered!.id,
+      amount: 300_000,
+      position: 0,
+    })
+    expect(error).toBeNull()
+    const coveredRows = async () =>
+      (await admin.from('holding_covered_members').select('member_id').eq('holding_id', h.holdingId))
+        .data ?? []
+    const messaged = async () =>
+      (await admin.from('reminder_log').select('recipient_mobile').eq('due_instance_id', h.instanceId))
+        .data?.map((r) => r.recipient_mobile) ?? []
+
+    // Live covered person: advisor and policyholder are messaged, the covered person is not.
+    expect(await queuedFor(h.instanceId)).toEqual(['advisor', 'client'])
+    expect(await messaged()).not.toContain(coveredMobile)
+
+    expect((await deleteMember(covered!.id, h.familyId)).ok).toBe(true)
+
+    // The removal is a soft delete: the cover row is kept, still pointing at them.
+    expect(await keptAsDeleted('family_members', covered!.id)).toBe(true)
+    expect(await coveredRows()).toEqual([{ member_id: covered!.id }])
+    expect(await queuedFor(h.instanceId)).toEqual(['advisor', 'client'])
+    expect(await messaged()).not.toContain(coveredMobile)
+
+    // Removing the policyholder too leaves the advisor as the only recipient.
+    expect((await deleteMember(h.memberId, h.familyId)).ok).toBe(true)
+    expect(await queuedFor(h.instanceId)).toEqual(['advisor'])
+    // One row per reminder window, all to the advisor.
+    const afterBoth = await messaged()
+    expect(afterBoth.length).toBeGreaterThan(0)
+    expect(afterBoth.every((m) => m === ADVISOR_MOBILE)).toBe(true)
+    expect(await coveredRows()).toEqual([{ member_id: covered!.id }])
+  })
+
   it('a deleted household disappears entirely, including from the sweep, and restores whole', async () => {
     const h = await household('Soft delete — family')
     expect((await deleteFamily(h.familyId)).ok).toBe(true)

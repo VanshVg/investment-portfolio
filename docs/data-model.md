@@ -11,9 +11,10 @@ deliberately: they drive the consolidation conversation.
 | `profiles` | Advisor and staff accounts, extending `auth.users`. |
 | `families` | A client household, plus its goal-gap projection assumptions. |
 | `family_members` | People in the household, with WhatsApp opt-in state. |
-| `holdings` | Every product, all four categories, in one table. |
+| `holdings` | Every product, all five categories, in one table. |
 | `due_instances` | One row per holding per due date, carrying payment status. |
 | `reminder_rules` | Reminder windows: a default per category, overridable per holding. |
+| `learning_links` | Articles and videos for the Learn page, by policy type. Not client data. |
 | `reminder_log` | Every reminder sent, with a database-level duplicate guard. |
 
 ## Why one holdings table
@@ -49,8 +50,8 @@ regardless of consent. Implemented in `src/lib/domain/routing.ts`.
 
 `npm run db:seed-sample` inserts one reference household ("Patel —
 Rajeshkumar"): three members, two life insurance policies, two general
-insurance policies, two mutual funds, and two fixed-income holdings, spanning
-six due dates. It is idempotent — rerunning it removes the earlier sample
+insurance policies, two mutual funds, two fixed-income holdings, and a demat
+account, spanning six due dates. It is idempotent — rerunning it removes the earlier sample
 family before inserting a fresh one, so it can be run repeatedly without
 piling up duplicates. It depends on an advisor profile already existing, so
 `npm run db:seed-admin` must run first; `npm run db:seed` runs both in order.

@@ -26,11 +26,13 @@ describe('PrimaryNav', () => {
       'Families',
       'Renewals',
       'Messages',
+      'Learn',
       'Settings',
     ])
     expect(link('Families')).toHaveAttribute('href', '/families')
     expect(link('Renewals')).toHaveAttribute('href', '/renewals')
     expect(link('Messages')).toHaveAttribute('href', '/messages')
+    expect(link('Learn')).toHaveAttribute('href', '/learn')
     expect(link('Settings')).toHaveAttribute('href', '/settings/reminders')
   })
 

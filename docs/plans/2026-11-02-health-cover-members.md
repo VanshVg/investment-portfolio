@@ -19,7 +19,7 @@
 - `holdings.member_id` stays nullable, on health as everywhere else. `MemberSelect` keeps rendering null as "Whole family".
 - Amounts are `numeric(14, 2)`: at most `LARGEST_AMOUNT` (999,999,999,999.99) and two decimal places, via `amountRules` in `src/lib/validation/fields.ts`.
 - Dates are stored ISO `yyyy-mm-dd`; DD-MM-YYYY is display only.
-- Work collects on `develop`. Merging to `main` deploys, and the migration must be applied to the hosted database with `npx supabase db push` as part of shipping.
+- Work collects on `develop`. Merging to `main` deploys, so the migration must be applied to the hosted database with `npx supabase db push` **before** that merge — see Task 8.
 - Never run `supabase db reset` or `npm run db:seed` — the local database holds demo data.
 
 ## Review Focus
@@ -62,7 +62,7 @@ Input classes the spec implies that no task's own happy-path tests would reach. 
 
 **Interfaces:**
 - Consumes: nothing.
-- Produces: table `public.holding_covered_members` with columns `id uuid pk`, `holding_id uuid not null`, `family_id uuid not null`, `member_id uuid not null`, `amount numeric(14,2) null`, `created_at timestamptz not null default now()`, `updated_at timestamptz not null default now()`. Unique on `(holding_id, member_id)`. Function `public.replace_holding_covered_members(p_holding_id uuid, p_rows jsonb) returns integer` — returns the number of rows written.
+- Produces: table `public.holding_covered_members` with columns `id uuid pk`, `holding_id uuid not null`, `family_id uuid not null`, `member_id uuid not null`, `amount numeric(14,2) null`, `position integer not null`, `created_at timestamptz not null default now()`, `updated_at timestamptz not null default now()`. Unique on `(holding_id, member_id)`. `position` is the display order, stamped by the replace function from the array it is handed (`jsonb_array_elements … with ordinality`): it cannot be `created_at`, because the whole set is written in one statement and every row of it shares one timestamp. Function `public.replace_holding_covered_members(p_holding_id uuid, p_rows jsonb) returns integer` — returns the number of rows written.
 
 Same-family is enforced declaratively rather than by a trigger: the table carries `family_id` and composite foreign keys `(family_id, holding_id) → holdings (family_id, id)` and `(family_id, member_id) → family_members (family_id, id)`. Those parents need unique constraints on `(family_id, id)`, which this migration adds. Both are trivially satisfied because `id` is already each table's primary key, so they cannot fail on existing data. This is the declarative fix for the class of bug follow-up T8 records against `holdings.member_id`.
 
@@ -240,7 +240,7 @@ git commit -m "feat: save the people a health policy covers"
 
 **Interfaces:**
 - Consumes: the table from Task 1.
-- Produces: `export interface CoveredMember { memberId: string; amount: number | null }` and `export async function listCoveredMembers(client: SupabaseClient<Database>, familyId: string): Promise<Map<string, CoveredMember[]>>` keyed by holding id, ordered by `created_at` ascending so display order is the insurer's schedule order. `Holding` in `families.ts` gains `coveredMembers: CoveredMember[]`, defaulting to `[]`.
+- Produces: `export interface CoveredMember { memberId: string; amount: number | null }` and `export async function listCoveredMembers(client: SupabaseClient<Database>, familyId: string): Promise<Map<string, CoveredMember[]>>` keyed by holding id, ordered by `position` ascending so display order is the insurer's schedule order. `Holding` in `families.ts` gains `coveredMembers: CoveredMember[]`, defaulting to `[]`.
 
 A second round trip for the family workspace, not an embedded select: embedding would make the holdings query a join and change its row shape, and the workspace already issues separate calls for members and holdings.
 
@@ -436,19 +436,25 @@ Add a follow-up entry: filtering renewals by a member matches policies where the
 
 In `docs/advisor-feedback.md`, mark the multi-select and health cover-type items as built, leaving the rest of the list alone.
 
-- [ ] **Step 3: Commit, merge and deploy**
+- [ ] **Step 3: Commit the docs**
 
 ```bash
 git add docs/follow-ups.md docs/advisor-feedback.md
 git commit -m "docs: record the deferred renewals filter"
+```
+
+- [ ] **Step 4: Apply the migration to the hosted database — before the merge**
+
+Run: `npx supabase migration list --linked`, confirm the new migration is the only one pending, then `npx supabase db push`, then `npx supabase migration list --linked` again to confirm nothing is left pending.
+
+The migration goes first because merging to `main` deploys and a Vercel deploy does not run migrations: code ahead of its schema means `listCoveredMembers` throws on a missing relation, so every family workspace page 500s — not just the health ones — and every health save writes the holding, fails the RPC and invites a duplicate on retry. Migrating first is safe in the other direction: the migration only adds a table and a function, so the running code neither reads nor writes any of it. On 2026-10-31 this gap, taken in the wrong order, put the live app briefly ahead of its schema.
+
+- [ ] **Step 5: Merge and deploy**
+
+```bash
 git checkout main && git merge --no-ff develop && git push origin main
 ```
 
-- [ ] **Step 4: Apply the migration to the hosted database**
-
-Run: `npx supabase migration list --linked`, confirm the new migration is the only one pending, then `npx supabase db push`.
-Expected: `Remote database is up to date.` A Vercel deploy does not run migrations — on 2026-10-31 that gap put the live app ahead of its schema.
-
-- [ ] **Step 5: Confirm production**
+- [ ] **Step 6: Confirm production**
 
 Check that `/login` still serves and that the family workspace loads a health policy with covered people.

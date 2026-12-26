@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 
 config({ path: '.env.local', quiet: true })
 
-const FAMILY_NAME = 'Patel — Rajeshkumar'
+const FAMILY_NAME = 'Rajeshkumar Patel family'
 
 // This script deletes and recreates a household, so it must only ever run
 // against the local database — never a hosted project holding client data.
@@ -52,6 +52,7 @@ const { data: family, error: familyError } = await admin
     name: FAMILY_NAME,
     head_name: 'Rajeshkumar Patel',
     head_mobile: '+919876543210',
+    address: '12 Station Road, Bharuch 392001',
   })
   .select('id')
   .single()
@@ -66,6 +67,7 @@ const { data: members, error: membersError } = await admin
         family_id: familyId,
         name: 'Rajeshkumar Patel',
         relation: 'self',
+        date_of_birth: '1974-08-12',
         mobile: '+919876543210',
         whatsapp_consent: true,
       },
@@ -73,10 +75,11 @@ const { data: members, error: membersError } = await admin
         family_id: familyId,
         name: 'Sunitaben Patel',
         relation: 'spouse',
+        date_of_birth: '1978-02-03',
         mobile: '+919876543211',
         whatsapp_consent: false,
       },
-      { family_id: familyId, name: 'Aarav Patel', relation: 'son' },
+      { family_id: familyId, name: 'Aarav Patel', relation: 'son', date_of_birth: '2008-11-25' },
     ],
     { defaultToNull: false },
   )
@@ -147,7 +150,6 @@ const healthId = await insertHolding({
   due_frequency: 'annual',
   details: {
     sub_category: 'health',
-    insured_asset: 'Entire family (floater)',
     policy_type: 'Optima Secure Health Floater',
   },
 })
@@ -184,7 +186,7 @@ await insertHolding({
   periodic_amount: 15_000,
   due_frequency: 'monthly',
   reminders_enabled: false,
-  details: { target_goal: 6_000_000 },
+  details: { target_goal: 6_000_000, investment_type: 'sip' },
 })
 
 await insertHolding({
@@ -194,10 +196,9 @@ await insertHolding({
   managed_by: 'external',
   label: 'Education corpus',
   principal_amount: 500_000,
-  periodic_amount: 0,
-  due_frequency: 'monthly',
+  due_frequency: 'one_time',
   reminders_enabled: false,
-  details: { target_goal: 1_500_000 },
+  details: { target_goal: 1_500_000, investment_type: 'lumpsum' },
 })
 
 // Fixed income
@@ -215,10 +216,12 @@ const fdId = await insertHolding({
   details: {
     asset_type: 'Bank fixed deposit',
     interest_rate: 6.5,
+    start_date: '2022-10-01',
+    payout_type: 'cumulative',
     remarks: 'Oct 2027 maturity',
   },
 })
-await insertDueInstance(fdId, '2027-10-01', 1_000_000)
+await insertDueInstance(fdId, '2027-10-01', 1_380_420)
 
 const bondsId = await insertHolding({
   family_id: familyId,
@@ -230,13 +233,27 @@ const bondsId = await insertHolding({
   principal_amount: 300_000,
   anchor_due_date: '2026-12-31',
   next_due_date: '2026-12-31',
-  due_frequency: 'quarterly',
+  due_frequency: 'one_time',
   details: {
     asset_type: 'Corporate bonds / NCDs',
     interest_rate: 9.5,
-    payout_frequency: 'Quarterly',
+    start_date: '2023-12-31',
+    payout_type: 'payout',
+    payout_frequency: 'quarterly',
   },
 })
-await insertDueInstance(bondsId, '2026-12-31', 7_125)
+await insertDueInstance(bondsId, '2026-12-31', 300_000)
+
+// Demat account: no amount, no due date, no reminders.
+await insertHolding({
+  family_id: familyId,
+  member_id: headId,
+  category: 'demat',
+  managed_by: 'external',
+  label: 'Zerodha',
+  due_frequency: 'one_time',
+  reminders_enabled: false,
+  details: { bo_id: '1208160012345678' },
+})
 
 console.log(`Seeded sample family "${FAMILY_NAME}" (${familyId}).`)

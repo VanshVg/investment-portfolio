@@ -73,7 +73,7 @@ export function fromZodError(error: z.ZodError): ActionResult {
 export function fromEmptyWrite(): ActionResult {
   return {
     ok: false,
-    formError: 'That record could not be saved. It may have changed or been removed — refresh and try again.',
+    formError: 'That record could not be saved. It may have changed or been removed. Refresh and try again.',
   }
 }
 

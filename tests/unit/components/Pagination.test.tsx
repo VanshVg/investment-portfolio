@@ -16,7 +16,7 @@ describe('Pagination', () => {
   it('says which rows are on screen, out of how many, and which page this is', () => {
     render(<Pagination page={2} pageSize={50} total={312} href={href} label="Families" />)
     expect(screen.getByRole('navigation', { name: 'Families pages' })).toBeInTheDocument()
-    expect(screen.getByText(/Showing/)).toHaveTextContent('Showing 51–100 of 312')
+    expect(screen.getByText(/Showing/)).toHaveTextContent('Showing 51 to 100 of 312')
     expect(screen.getByText('Page 2 of 7')).toBeInTheDocument()
   })
 
@@ -38,6 +38,6 @@ describe('Pagination', () => {
     render(<Pagination page={3} pageSize={50} total={120} href={href} label="Families" />)
     expect(screen.queryByRole('link', { name: 'Next page' })).not.toBeInTheDocument()
     expect(screen.getByText('Next →')).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByText(/Showing/)).toHaveTextContent('Showing 101–120 of 120')
+    expect(screen.getByText(/Showing/)).toHaveTextContent('Showing 101 to 120 of 120')
   })
 })

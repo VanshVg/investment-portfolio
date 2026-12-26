@@ -45,9 +45,17 @@ const life = (over: Record<string, unknown> = {}, details: Record<string, unknow
 })
 
 describe('no library default ever reaches the advisor', () => {
-  it('names the missing required details on general insurance', () => {
+  it('names the missing policy type on health, which has no asset to name', () => {
     expect(
       errorsOf(holdingInput, { ...base, category: 'general_insurance', details: { sub_category: 'health' } }),
+    ).toEqual({ 'details.policy_type': 'Policy type is required.' })
+  })
+
+  // Both at once: the asset rule depends on the category, and must not wait
+  // for the other fields to be right before it speaks.
+  it.each(['vehicle', 'other'])('names every missing required detail on %s cover', (sub_category) => {
+    expect(
+      errorsOf(holdingInput, { ...base, category: 'general_insurance', details: { sub_category } }),
     ).toEqual({
       'details.insured_asset': 'Insured asset is required.',
       'details.policy_type': 'Policy type is required.',
@@ -77,9 +85,19 @@ describe('no library default ever reaches the advisor', () => {
   })
 
   it.each([
-    [{ term_years: 0 }, 'details.term_years', 'Term must be at least 1 year.'],
+    [{ term_years: 0 }, 'details.term_years', 'Policy term must be at least 1 year.'],
     [{ term_years: 2.5 }, 'details.term_years', 'Use whole years.'],
-    [{ term_years: 101 }, 'details.term_years', 'Term must be 100 years or less.'],
+    [{ term_years: 101 }, 'details.term_years', 'Policy term must be 100 years or less.'],
+    [
+      { premium_paying_term_years: 0 },
+      'details.premium_paying_term_years',
+      'Premium paying term must be at least 1 year.',
+    ],
+    [
+      { term_years: 10, premium_paying_term_years: 20 },
+      'details.premium_paying_term_years',
+      'Premium paying term cannot be longer than the policy term.',
+    ],
   ])('explains a bad life term %j', (details, key, message) => {
     expect(errorsOf(holdingInput, life({}, details))).toEqual({ [key]: message })
   })

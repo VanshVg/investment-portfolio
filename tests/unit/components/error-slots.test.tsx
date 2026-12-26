@@ -5,6 +5,7 @@ import { LifeInsuranceSection } from '@/app/(app)/families/[familyId]/_component
 import { GeneralInsuranceSection } from '@/app/(app)/families/[familyId]/_components/GeneralInsuranceSection'
 import { MutualFundSection } from '@/app/(app)/families/[familyId]/_components/MutualFundSection'
 import { FixedIncomeSection } from '@/app/(app)/families/[familyId]/_components/FixedIncomeSection'
+import { DematSection } from '@/app/(app)/families/[familyId]/_components/DematSection'
 import { MembersSection } from '@/app/(app)/families/[familyId]/_components/MembersSection'
 import { FamilyHeader } from '@/app/(app)/families/[familyId]/_components/FamilyHeader'
 import { FamilyList } from '@/app/(app)/families/_components/FamilyList'
@@ -74,12 +75,28 @@ const KNOWN_UNREACHABLE = {
   // row) simply passes through unchanged and can never fail validation
   // through this section's own UI.
   holdingBasePerSection: {
+    // `coveredMembers` is on `holdingBase` so that one actions module serves
+    // all four categories, but only a health policy can cover several people,
+    // so only the general-insurance editor renders a control for it (and it
+    // does slot the key). The other three send the empty list the shared
+    // draft starts with and never add to it, and no rule on the list can
+    // reject an empty one: the cap is a maximum, and the duplicate check
+    // needs two entries to fire. Every refusal of a covered list on the
+    // server side is a `formError` — see the five returns in
+    // holding-actions.ts — which the editor already renders. So no
+    // `coveredMembers` field error can reach these three sections.
+    life_insurance: ['coveredMembers'],
+    mutual_fund: ['coveredMembers'],
     // Fixed income has no periodic-amount input: an FD/NCD/bond is modelled
     // as a lump sum (principalAmount) plus interest_rate/payout_frequency in
     // details, not a recurring contribution. If a recurring-deposit product
     // (which does have a periodic contribution) is ever added here, this
     // exclusion needs revisiting alongside a real widget and slot.
-    fixed_income: ['periodicAmount'],
+    fixed_income: ['periodicAmount', 'coveredMembers'],
+    // A demat account has no amount and no due date. The section has no
+    // control for any of them and sends fixed blanks on every save, whatever
+    // the row held, so none can be rejected through it.
+    demat: ['principalAmount', 'periodicAmount', 'nextDueDate', 'coveredMembers'],
   } as Partial<Record<HoldingCategory, string[]>>,
   // `relation` is an enum `<select>`, same reasoning as managedBy above.
   member: ['relation'],
@@ -94,7 +111,11 @@ const KNOWN_UNREACHABLE = {
     // but nothing in the UI can ever write, and therefore never rejects,
     // this specific key.
     fixed_income: ['maturity_date'],
+    // The day the invested amount was right. Set by the form from today's
+    // date, never typed, so it is always a valid one.
+    mutual_fund: ['invested_as_of'],
   } as Partial<Record<HoldingCategory, string[]>>,
+  // The add-row has no address box and sends none, so it cannot be rejected.
   // FamilyList's add-row never exposes goalHorizonYears/assumedCagr — every
   // family it creates gets the hardcoded, always-in-bounds defaults from
   // emptyDraft (8, 12), so the families_goal_horizon_positive /
@@ -102,7 +123,7 @@ const KNOWN_UNREACHABLE = {
   // control. They are reachable — and already slotted — through
   // FamilyHeader, tested separately below, which is where an advisor
   // actually edits them.
-  familyListCreate: ['goalHorizonYears', 'assumedCagr'],
+  familyListCreate: ['goalHorizonYears', 'assumedCagr', 'address'],
   // isActive is a checkbox: its value is always a real boolean supplied by
   // the browser, so z.boolean() can never reject anything this control
   // actually produces.
@@ -184,6 +205,7 @@ const HOLDING_SECTIONS: {
   },
   { name: 'MutualFundSection', Component: MutualFundSection, category: 'mutual_fund', addLabel: '+ Add holding' },
   { name: 'FixedIncomeSection', Component: FixedIncomeSection, category: 'fixed_income', addLabel: '+ Add holding' },
+  { name: 'DematSection', Component: DematSection, category: 'demat', addLabel: '+ Add demat account' },
 ]
 
 describe.each(HOLDING_SECTIONS)('$name error slots', ({ Component, category, addLabel }) => {
@@ -235,6 +257,7 @@ describe('FamilyHeader error slots', () => {
           headName: 'Rakesh',
           headMobile: '+919876543210',
           notes: null,
+          address: null,
           goalHorizonYears: 8,
           assumedCagr: 12,
         }}
@@ -341,6 +364,34 @@ describe('the KNOWN_UNREACHABLE exclusions are still true', () => {
     // rejected save has been rendered at all.
     await screen.findByText(fieldErrors.label)
     expect(screen.queryByText(fieldErrors.periodicAmount)).not.toBeInTheDocument()
+  })
+
+  it('still offers no covered-member list outside general insurance', async () => {
+    const fieldErrors = {
+      label: 'slot check: label',
+      coveredMembers: 'slot check: coveredMembers',
+    }
+    for (const { Component, category, addLabel } of HOLDING_SECTIONS) {
+      if (category === 'general_insurance') continue
+      const { unmount } = render(
+        <Component
+          familyId="f1"
+          members={[]}
+          holdings={[]}
+          createHolding={async () => ({ ok: false as const, fieldErrors })}
+          updateHolding={ok}
+          deleteHolding={ok}
+        />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: addLabel }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      // Same ordering guard as above: wait for a key that does have a slot
+      // before asserting the absence of one that should not.
+      await screen.findByText(fieldErrors.label)
+      expect(screen.queryByText(fieldErrors.coveredMembers)).not.toBeInTheDocument()
+      unmount()
+    }
   })
 
   it('still exposes neither horizon nor CAGR in the family add-row', async () => {

@@ -25,18 +25,49 @@ export const lifeInsuranceDetails = z
   .object({
     policy_number: optionalDetailText(MAX_LENGTH.code),
     plan_type: optionalDetailText(MAX_LENGTH.short),
-    term_years: optionalYears('Term', 1, 100),
+    // The policy term. Kept under its original key so rows saved before the
+    // premium paying term existed still open and save.
+    term_years: optionalYears('Policy term', 1, 100),
+    premium_paying_term_years: optionalYears('Premium paying term', 1, 100),
   })
   .strict()
+  .refine(
+    (value) =>
+      value.term_years === undefined ||
+      value.premium_paying_term_years === undefined ||
+      value.premium_paying_term_years <= value.term_years,
+    {
+      message: 'Premium paying term cannot be longer than the policy term.',
+      path: ['premium_paying_term_years'],
+    },
+  )
+
+const generalSubCategory = z.enum(['health', 'vehicle', 'other'], { error: 'Choose a category.' })
 
 export const generalInsuranceDetails = z
   .object({
-    sub_category: z.enum(['health', 'vehicle', 'other'], { error: 'Choose a category.' }),
-    insured_asset: requiredText('Insured asset', MAX_LENGTH.name),
+    sub_category: generalSubCategory,
+    // Required below for everything but health, which insures people. Still a
+    // key on health rows, so ones saved before that change remain valid.
+    insured_asset: optionalDetailText(MAX_LENGTH.name),
     policy_type: requiredText('Policy type', MAX_LENGTH.short),
     policy_number: optionalDetailText(MAX_LENGTH.code),
+    // Optional: health rows saved before this field existed carry no such key.
+    cover_type: z
+      .enum(['individual', 'multi_individual', 'floater'], { error: 'Choose a cover type.' })
+      .optional(),
   })
   .strict()
+  .refine((value) => value.sub_category === 'health' || Boolean(value.insured_asset), {
+    message: 'Insured asset is required.',
+    path: ['insured_asset'],
+    // A refinement normally waits until every field is valid, which would
+    // hold this message back until the policy type was filled in. It needs
+    // only a valid category, and an asset not already rejected as too long.
+    when: ({ value, issues }) =>
+      generalSubCategory.safeParse((value as { sub_category?: unknown } | null)?.sub_category).success &&
+      !issues.some((issue) => issue.path?.[0] === 'insured_asset'),
+  })
 
 export const mutualFundDetails = z
   .object({
@@ -44,14 +75,19 @@ export const mutualFundDetails = z
     // Capped at the family horizon's own limit (families_goal_horizon_positive).
     goal_horizon_years: optionalYears('Goal horizon', 1, 40),
     folio_number: optionalDetailText(MAX_LENGTH.code),
+    // Absent on rows saved before the choice existed; those are SIPs.
+    investment_type: z.enum(['sip', 'lumpsum'], { error: 'Choose a type.' }).optional(),
+    // The day principal_amount was right. SIP instalments since then are added
+    // when it is read (investedToDate), never written back by a job.
+    invested_as_of: isoDate.optional(),
   })
   .strict()
 
 export const fixedIncomeDetails = z
   .object({
     asset_type: requiredText('Asset type', MAX_LENGTH.short),
-    // What the deposit pays out on maturity; the renewals page shows it as
-    // the amount due, falling back to the amount invested (decision D4).
+    // Only what the advisor typed, e.g. off the certificate. Absent means the
+    // figure is calculated from the terms (see amountDueFor, decision D4).
     maturity_amount: optionalDetailAmount(),
     maturity_date: isoDate.optional(),
     // No deposit or bond pays half its principal a year; 50% catches "750"
@@ -61,8 +97,28 @@ export const fixedIncomeDetails = z
       .min(0, 'Interest rate cannot be negative.')
       .max(50, 'Interest rate must be 50% or less.')
       .optional(),
-    payout_frequency: optionalDetailText(MAX_LENGTH.short),
+    start_date: isoDate.optional(),
+    payout_type: z.enum(['cumulative', 'payout'], { error: 'Choose a payout type.' }).optional(),
+    payout_frequency: z
+      .enum(['monthly', 'quarterly', 'half_yearly', 'annual'], { error: 'Choose a frequency.' })
+      .optional(),
     remarks: optionalDetailText(MAX_LENGTH.note),
+  })
+  .strict()
+
+/**
+ * A beneficiary owner ID: 16 digits at CDSL, or IN and 14 digits at NSDL.
+ * Statements print it in groups, so spaces are dropped.
+ */
+export const dematDetails = z
+  .object({
+    bo_id: z
+      .string()
+      .transform((value) => value.replace(/\s/g, '').toUpperCase() || undefined)
+      .refine((value) => value === undefined || /^(\d{16}|IN\d{14})$/.test(value), {
+        message: 'Enter 16 digits, or IN followed by 14 digits.',
+      })
+      .optional(),
   })
   .strict()
 
@@ -71,6 +127,7 @@ export const holdingDetailSchemas = {
   general_insurance: generalInsuranceDetails,
   mutual_fund: mutualFundDetails,
   fixed_income: fixedIncomeDetails,
+  demat: dematDetails,
 } as const
 
 export type HoldingCategory = keyof typeof holdingDetailSchemas
@@ -104,6 +161,14 @@ const optionalAmount = z
     if (value !== null) amountRules(value, ctx)
   })
 
+/** A family never has more people than this on one policy. */
+export const MAX_COVERED = 25
+
+const coveredMember = z.object({
+  memberId: z.string().uuid('Choose a member from the list.'),
+  amount: optionalAmount,
+})
+
 const holdingBase = {
   memberId: z.string().uuid('Choose a member from the list.').nullable(),
   managedBy: z.enum(['self', 'external'], { error: 'Choose who manages this.' }),
@@ -120,6 +185,30 @@ const holdingBase = {
    * form" (a renewal in the meantime) — see updateHolding. Absent on a create.
    */
   openedDueDate: optionalIsoDate.optional(),
+  /**
+   * The people a health policy covers, each with their own cover amount.
+   * Accepted on every category so one actions module serves all four; limiting
+   * it to health is the saving action's job, where the category is known.
+   */
+  coveredMembers: z
+    .array(coveredMember)
+    .max(MAX_COVERED, `List at most ${MAX_COVERED} covered members.`)
+    .superRefine((list, ctx) => {
+      const seen = new Set<string>()
+      for (const [index, entry] of list.entries()) {
+        // Postgres uuid ignores hex case, so the check must too.
+        const key = entry.memberId.toLowerCase()
+        if (seen.has(key)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'The same member is listed more than once.',
+            path: [index, 'memberId'],
+          })
+        }
+        seen.add(key)
+      }
+    })
+    .optional(),
 }
 
 /**
@@ -131,7 +220,33 @@ export const holdingInput = z.discriminatedUnion('category', [
   z.object({ ...holdingBase, category: z.literal('life_insurance'), details: lifeInsuranceDetails }),
   z.object({ ...holdingBase, category: z.literal('general_insurance'), details: generalInsuranceDetails }),
   z.object({ ...holdingBase, category: z.literal('mutual_fund'), details: mutualFundDetails }),
-  z.object({ ...holdingBase, category: z.literal('fixed_income'), details: fixedIncomeDetails }),
+  z
+    .object({ ...holdingBase, category: z.literal('fixed_income'), details: fixedIncomeDetails })
+    // ISO dates sort as text. Out here because maturity is a column, not a detail.
+    .refine(
+      ({ details, nextDueDate }) =>
+        !details.start_date || !nextDueDate || details.start_date < nextDueDate,
+      {
+        message: 'Start date must be before the maturity date.',
+        path: ['details', 'start_date'],
+      },
+    ),
+  // An account, not a sum of money: it always belongs to one person, and it
+  // has no amount, date or reminder to keep out of the renewals machinery.
+  z.object({
+    ...holdingBase,
+    category: z.literal('demat'),
+    label: requiredText('Company name', MAX_LENGTH.label),
+    memberId: z
+      .string({ error: 'Choose who holds this account.' })
+      .uuid('Choose a member from the list.'),
+    principalAmount: z.null(),
+    periodicAmount: z.null(),
+    nextDueDate: z.null(),
+    dueFrequency: z.literal('one_time'),
+    remindersEnabled: z.literal(false),
+    details: dematDetails,
+  }),
 ])
 
 export type HoldingInput = z.infer<typeof holdingInput>

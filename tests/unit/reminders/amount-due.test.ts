@@ -32,6 +32,18 @@ describe('amountDueFor', () => {
     ).toBe(1000000)
   })
 
+  it('calculates the maturity amount, over one typed before, when the terms are known', () => {
+    const deposit = {
+      category: 'fixed_income',
+      periodic_amount: null,
+      principal_amount: '100000.00',
+      next_due_date: '2031-01-15',
+    }
+    const details = { asset_type: 'FD', interest_rate: 7, start_date: '2026-01-15', payout_type: 'cumulative' }
+    expect(amountDueFor({ ...deposit, details })).toBe(141_478)
+    expect(amountDueFor({ ...deposit, details: { ...details, maturity_amount: 141_500 } })).toBe(141_478)
+  })
+
   it('is null when there is genuinely nothing to show', () => {
     expect(
       amountDueFor({ category: 'fixed_income', periodic_amount: null, principal_amount: null, details: {} }),

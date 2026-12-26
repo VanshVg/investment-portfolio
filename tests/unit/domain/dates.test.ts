@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { formatDMY, parseDMY, toISODate, todayInIndia, describeDMYProblem } from '@/lib/domain/dates'
+import { ageOn, formatDMY, parseDMY, toISODate, todayInIndia, describeDMYProblem } from '@/lib/domain/dates'
 
 describe('formatDMY', () => {
   it('renders Indian day-month-year order', () => {
@@ -8,8 +8,8 @@ describe('formatDMY', () => {
   })
 
   it('renders an em dash for a missing date', () => {
-    expect(formatDMY(null)).toBe('—')
-    expect(formatDMY(undefined)).toBe('—')
+    expect(formatDMY(null)).toBe('No date')
+    expect(formatDMY(undefined)).toBe('No date')
   })
 })
 
@@ -70,5 +70,31 @@ describe('describeDMYProblem', () => {
     ['15-03-2101', 'Enter a year between 1950 and 2100.'],
   ])('%j -> %j', (text, problem) => {
     expect(describeDMYProblem(text)).toBe(problem)
+  })
+})
+
+describe('describeDMYProblem with a range of its own', () => {
+  it('accepts a birth year the default range would refuse', () => {
+    expect(describeDMYProblem('15-03-1938', { earliest: 1900, latest: 2026 })).toBeNull()
+  })
+
+  it('names the range it was given', () => {
+    expect(describeDMYProblem('15-03-2027', { earliest: 1900, latest: 2026 })).toBe(
+      'Enter a year between 1900 and 2026.',
+    )
+  })
+})
+
+describe('ageOn', () => {
+  it.each([
+    ['1980-03-15', '2026-03-14', 45],
+    ['1980-03-15', '2026-03-15', 46],
+    ['1980-12-31', '2026-01-01', 45],
+    ['2026-01-01', '2026-06-01', 0],
+    // Born on a leap day: a year older from 1 March in an ordinary year.
+    ['2004-02-29', '2027-02-28', 22],
+    ['2004-02-29', '2027-03-01', 23],
+  ])('born %s is, on %s, %i', (born, today, age) => {
+    expect(ageOn(born, today)).toBe(age)
   })
 })

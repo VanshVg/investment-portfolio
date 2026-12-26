@@ -9,6 +9,7 @@ const family = {
   headName: 'Rakesh',
   headMobile: '+919876543210',
   notes: null,
+  address: '12 Station Road, Bharuch 392001',
   goalHorizonYears: 8,
   assumedCagr: 12,
 }
@@ -60,6 +61,19 @@ describe('FamilyHeader', () => {
     expect(screen.getByText('Rakesh')).toBeInTheDocument()
     expect(screen.getByText('+919876543210')).toBeInTheDocument()
     expect(screen.queryByLabelText('Family name')).not.toBeInTheDocument()
+  })
+
+  it('shows the address and saves a change to it', async () => {
+    const updateFamily = vi.fn(async () => ({ ok: true as const, id: 'f1' }))
+    render(<FamilyHeader family={family} updateFamily={updateFamily} />)
+    expect(screen.getByText('12 Station Road, Bharuch 392001')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit details' }))
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: '4 Ring Road, Surat' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save details' }))
+    await waitFor(() =>
+      expect(updateFamily).toHaveBeenCalledWith('f1', expect.objectContaining({ address: '4 Ring Road, Surat' })),
+    )
   })
 
   it('cancelling closes the form without saving anything', () => {

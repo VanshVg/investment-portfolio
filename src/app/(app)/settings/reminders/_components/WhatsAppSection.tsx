@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import type { ActionResult } from '@/lib/actions/result'
 import type { WhatsAppMode } from '@/lib/whatsapp/settings'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { buttonClass, CARD, SECTION_LEAD, SECTION_TITLE } from '@/components/ui/styles'
 
 const MODES: { value: WhatsAppMode; label: string; description: string }[] = [
@@ -17,7 +18,7 @@ const MODES: { value: WhatsAppMode; label: string; description: string }[] = [
 ]
 
 const LIVE_CONFIRMATION =
-  'Clients will start receiving WhatsApp reminders from the next morning run. Continue?'
+  'Clients will start receiving WhatsApp reminders from the next morning run.'
 
 /**
  * Whether WhatsApp is connected, which mode it is in, and a way to prove the
@@ -42,11 +43,16 @@ export function WhatsAppSection({
 }) {
   const [current, setCurrent] = useState(mode)
   const [message, setMessage] = useState<{ kind: 'status' | 'alert'; text: string } | null>(null)
+  const [confirmingLive, setConfirmingLive] = useState(false)
   const [pending, startTransition] = useTransition()
 
   function choose(next: WhatsAppMode) {
     if (next === current) return
-    if (next === 'live' && !window.confirm(LIVE_CONFIRMATION)) return
+    if (next === 'live') setConfirmingLive(true)
+    else change(next)
+  }
+
+  function change(next: WhatsAppMode) {
     setMessage(null)
     startTransition(async () => {
       const result = await setWhatsAppMode(next)
@@ -87,7 +93,7 @@ export function WhatsAppSection({
 
       <fieldset className="mt-3" disabled={!connected || pending}>
         <legend className="sr-only">WhatsApp mode</legend>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           {MODES.map((option) => {
             const needsMobile = option.value === 'test' && !advisorHasMobile
             return (
@@ -102,8 +108,8 @@ export function WhatsAppSection({
                   className="mt-0.5"
                 />
                 <span>
-                  <span className="font-medium">{option.label}</span>
-                  <span className="text-ink-soft"> — {option.description}</span>
+                  <span className="block font-medium">{option.label}</span>
+                  <span className="block text-[12.5px] text-ink-soft"> {option.description}</span>
                   {needsMobile && (
                     <span className="block text-[12px] text-gold">
                       Test mode needs your mobile number above.
@@ -135,6 +141,18 @@ export function WhatsAppSection({
         <p role="alert" className="mt-2 text-[12.5px] text-rust">
           {message.text}
         </p>
+      )}
+      {confirmingLive && (
+        <ConfirmDialog
+          title="Switch WhatsApp to Live?"
+          body={LIVE_CONFIRMATION}
+          confirmLabel="Go live"
+          onCancel={() => setConfirmingLive(false)}
+          onConfirm={() => {
+            setConfirmingLive(false)
+            change('live')
+          }}
+        />
       )}
     </section>
   )

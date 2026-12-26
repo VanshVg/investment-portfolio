@@ -130,12 +130,12 @@ export function RenewalFilters({
 
   return (
     <div className={CARD}>
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-3 p-3">
-        <div role="group" aria-labelledby="renewals-period">
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3 p-4">
+        <div role="group" aria-labelledby="renewals-period" className="w-full sm:w-auto">
           <span id="renewals-period" className={LABEL}>
             Period
           </span>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5 sm:flex">
             {PRESETS.map((preset) => {
               const current = isCurrent(presetRange(preset.days))
               return (
@@ -172,8 +172,8 @@ export function RenewalFilters({
         />
       </div>
 
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-t border-line p-3">
-        <div>
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-t border-line p-4">
+        <div className="w-full sm:w-auto">
           <label htmlFor="renewals-managed-by" className={LABEL}>
             Managed by
           </label>
@@ -186,7 +186,7 @@ export function RenewalFilters({
                   'self' | 'external' | undefined,
               })
             }
-            className={input('w-[140px]')}
+            className={input('w-full sm:w-[150px]')}
           >
             <option value="">All</option>
             <option value="self">With us</option>
@@ -194,7 +194,7 @@ export function RenewalFilters({
           </select>
         </div>
 
-        <div>
+        <div className="w-full sm:w-auto">
           <label htmlFor="renewals-family" className={LABEL}>
             Family
           </label>
@@ -207,7 +207,7 @@ export function RenewalFilters({
                 memberId: undefined,
               })
             }
-            className={input('w-[220px]')}
+            className={input('w-full sm:w-[240px]')}
           >
             <option value="">All families</option>
             {families.map((family) => (
@@ -219,7 +219,7 @@ export function RenewalFilters({
         </div>
 
         {filters.familyId && (
-          <div>
+          <div className="w-full sm:w-auto">
             <label htmlFor="renewals-member" className={LABEL}>
               Member
             </label>
@@ -229,7 +229,7 @@ export function RenewalFilters({
               onChange={(event) =>
                 go({ memberId: event.target.value || undefined })
               }
-              className={input('w-[200px]')}
+              className={input('w-full sm:w-[220px]')}
             >
               <option value="">All members</option>
               {members.map((member) => (
@@ -303,7 +303,7 @@ function CustomRange({
 
   return (
     <>
-      <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+      <form onSubmit={submit} className="grid w-full grid-cols-2 items-end gap-2 sm:flex sm:w-auto">
         <div>
           <label htmlFor="renewals-from" className={LABEL}>
             From
@@ -312,7 +312,7 @@ function CustomRange({
             id="renewals-from"
             name="from"
             size="sm"
-            width="w-[136px]"
+            width="w-full sm:w-[140px]"
             text={fromText}
             onTextChange={edit(setFromText)}
             onPick={() => setProblem(null)}
@@ -329,7 +329,7 @@ function CustomRange({
             id="renewals-to"
             name="to"
             size="sm"
-            width="w-[136px]"
+            width="w-full sm:w-[140px]"
             text={toText}
             onTextChange={edit(setToText)}
             onPick={() => setProblem(null)}
@@ -338,7 +338,7 @@ function CustomRange({
             }}
           />
         </div>
-        <button type="submit" className={BUTTON_IDLE}>
+        <button type="submit" className={`${BUTTON_IDLE} col-span-2`}>
           Apply
         </button>
       </form>
