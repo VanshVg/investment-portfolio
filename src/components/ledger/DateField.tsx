@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { describeDMYProblem, formatDMY, parseDMY, toISODate } from '@/lib/domain/dates'
+import { describeDMYProblem, formatDMY, parseDMY, toISODate, type YearRange } from '@/lib/domain/dates'
 import { DateInput } from '@/components/ui/DateInput'
 import { Field } from './Field'
 import { fieldErrorProps } from './FieldError'
@@ -18,6 +18,7 @@ export function DateField({
   onChange,
   error,
   className,
+  years,
 }: {
   id: string
   label: string
@@ -25,6 +26,8 @@ export function DateField({
   onChange: (value: string | null) => void
   error?: string
   className?: string
+  /** Overrides the app's usual range of years, e.g. for a date of birth. */
+  years?: YearRange
 }) {
   const [text, setText] = useState(() => (value ? formatDMY(value) : ''))
   // What is wrong with the typed text, in words, or null when nothing is.
@@ -48,7 +51,7 @@ export function DateField({
       onChange(null)
       return
     }
-    const typedProblem = describeDMYProblem(trimmed)
+    const typedProblem = describeDMYProblem(trimmed, years)
     const parsed = parseDMY(trimmed)
     if (typedProblem || !parsed) {
       // Surface it rather than dropping what was typed, and say which rule
@@ -67,6 +70,7 @@ export function DateField({
         id={id}
         text={text}
         onTextChange={setText}
+        years={years}
         onBlur={commit}
         // A picked day is always valid, so it commits straight away rather
         // than waiting for the blur a typed date needs.

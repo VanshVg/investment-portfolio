@@ -22,6 +22,7 @@ export async function createFamily(input: unknown): Promise<ActionResult> {
       head_name: parsed.data.headName,
       head_mobile: parsed.data.headMobile,
       notes: parsed.data.notes,
+      address: parsed.data.address,
       goal_horizon_years: parsed.data.goalHorizonYears,
       assumed_cagr: parsed.data.assumedCagr,
       owner_advisor_id: user.id,
@@ -50,6 +51,7 @@ export async function updateFamily(id: string, input: unknown): Promise<ActionRe
       head_name: parsed.data.headName,
       head_mobile: parsed.data.headMobile,
       notes: parsed.data.notes,
+      address: parsed.data.address,
       goal_horizon_years: parsed.data.goalHorizonYears,
       assumed_cagr: parsed.data.assumedCagr,
     })

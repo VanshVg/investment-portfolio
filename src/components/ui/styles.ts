@@ -28,7 +28,7 @@ const HEIGHT: Record<ControlSize, string> = {
 }
 
 const BUTTON_BASE =
-  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55'
+  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55'
 
 const BUTTON_VARIANT = {
   primary: 'bg-navy text-white hover:bg-navy-deep',
@@ -59,7 +59,7 @@ const INPUT_HEIGHT: Record<ControlSize, string> = {
  * by which was written last, so an appended width silently lost.
  */
 export function inputClass(size: ControlSize = 'md', width = 'w-full'): string {
-  return `${width} rounded border border-line-strong bg-white text-ink placeholder:text-ink-soft/55 disabled:cursor-not-allowed disabled:bg-paper disabled:text-ink-soft aria-[invalid=true]:border-rust ${INPUT_HEIGHT[size]}`
+  return `${width} rounded-md border border-line-strong bg-white text-ink placeholder:text-ink-soft/55 disabled:cursor-not-allowed disabled:bg-paper disabled:text-ink-soft aria-[invalid=true]:border-rust ${INPUT_HEIGHT[size]}`
 }
 
 /** The small caps label above every field. */
@@ -68,12 +68,13 @@ export const FIELD_LABEL = 'text-[11px] font-medium uppercase tracking-[0.05em] 
 /** A text link used for in-page navigation ("← All families"). */
 export const TEXT_LINK = 'text-[12.5px] text-ink-soft hover:text-navy hover:underline'
 
-export const PAGE_TITLE = 'font-serif text-[24px] font-semibold leading-tight text-navy'
-export const PAGE_LEAD = 'mt-1 text-[13px] text-ink-soft'
-export const SECTION_TITLE = 'font-serif text-[17px] font-semibold text-navy'
-export const SECTION_LEAD = 'mt-0.5 text-[12.5px] text-ink-soft'
+export const PAGE_TITLE = 'font-serif text-[26px] font-semibold leading-tight text-navy'
+export const PAGE_LEAD = 'mt-1 text-[13.5px] text-ink-soft'
+export const SECTION_TITLE = 'font-serif text-[18px] font-semibold text-navy'
+export const SECTION_LEAD = 'mt-0.5 text-[13px] text-ink-soft'
 
-export const CARD = 'rounded border border-line bg-paper-raised'
+export const CARD =
+  'rounded-lg border border-line bg-paper-raised shadow-[0_1px_3px_rgba(16,25,44,0.05)]'
 
 /**
  * The card a table sits in. It scrolls sideways when the table is wider than
@@ -95,8 +96,11 @@ export const TABLE_WRAP = `@container relative overflow-x-auto ${CARD}`
  */
 export const FULL_ROW = 'sticky left-0 w-[100cqw]'
 
+/** A list with nothing in it: one quiet line, without column headings over it. */
+export const EMPTY_LIST = `${FULL_ROW} px-3 py-5 text-center text-ink-soft`
+
 /** Table chrome shared by every listing, ledger and settings table. */
-export const TABLE = 'w-full border-collapse text-[12.5px]'
+export const TABLE = 'w-full border-collapse text-[13px]'
 export const TABLE_HEAD_ROW =
   'border-b border-line bg-paper/60 text-left text-[11px] uppercase tracking-[0.04em] text-ink-soft'
 export const TH = 'whitespace-nowrap px-3 py-2.5 font-medium'

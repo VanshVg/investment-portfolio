@@ -2,11 +2,11 @@
 
 import { useOptimistic, useState, useTransition } from 'react'
 import { formatDMY } from '@/lib/domain/dates'
-import { formatINR } from '@/lib/domain/money'
 import { ManagedByPill } from '@/components/ledger/ManagedByPill'
+import { Amount } from '@/components/ledger/Missing'
 import {
   buttonClass,
-  FULL_ROW,
+  EMPTY_LIST,
   TABLE,
   TABLE_HEAD_ROW,
   TABLE_WRAP,
@@ -23,6 +23,8 @@ const CATEGORY_LABELS: Record<RenewalRow['category'], string> = {
   general_insurance: 'General insurance',
   mutual_fund: 'Mutual fund',
   fixed_income: 'Fixed income',
+  // Never listed, having no due date; here because the map covers every category.
+  demat: 'Demat account',
 }
 
 type PaymentStatus = RenewalRow['paymentStatus']
@@ -41,7 +43,7 @@ const STATUS_STYLE: Record<PaymentStatus, string> = {
 
 /** Distinct fired windows, widest first, exactly as `listRenewals` orders them. */
 function firedWindowsText(windows: number[]): string {
-  if (windows.length === 0) return '—'
+  if (windows.length === 0) return 'None sent'
   return windows.map((days) => `${days}d`).join(', ')
 }
 
@@ -205,7 +207,7 @@ function MarkRenewedControl({
 
 function OverdueBadge({ days }: { days: number }) {
   return (
-    <span className="mt-1 block w-fit rounded-full bg-rust-bg px-1.5 py-0.5 text-[10px] font-medium text-rust">
+    <span className="mt-1 block w-fit rounded-full bg-rust-bg px-1.5 py-0.5 text-[11px] font-medium text-rust">
       {days === 1 ? '1 day overdue' : `${days} days overdue`}
     </span>
   )
@@ -251,27 +253,29 @@ export function RenewalTable({
   return (
     <div className={TABLE_WRAP}>
       <table className={TABLE}>
-        <thead>
-          <tr className={TABLE_HEAD_ROW}>
-            <th className={`${TH} ${SNUG}`}>Due date</th>
-            {/* Floors, not widths: below them the table scrolls inside its
-                own container instead of crushing a family or policy name
-                onto three lines. */}
-            <th className={`${TH} min-w-[130px]`}>Client</th>
-            <th className={`${TH} min-w-[170px]`}>Holding</th>
-            <th className={`${TH} ${SNUG} text-right`}>Amount due</th>
-            <th className={`${TH} ${SNUG}`}>Reminders</th>
-            <th className={`${TH} ${SNUG}`}>Payment</th>
-            <th className={`${TH} ${SNUG}`}>
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
+        {rows.length > 0 && (
+          <thead>
+            <tr className={TABLE_HEAD_ROW}>
+              <th className={`${TH} ${SNUG}`}>Due date</th>
+              {/* Floors, not widths: below them the table scrolls inside its
+                  own container instead of crushing a family or policy name
+                  onto three lines. */}
+              <th className={`${TH} min-w-[130px]`}>Client</th>
+              <th className={`${TH} min-w-[170px]`}>Holding</th>
+              <th className={`${TH} ${SNUG} text-right`}>Amount due</th>
+              <th className={`${TH} ${SNUG}`}>Reminders</th>
+              <th className={`${TH} ${SNUG}`}>Payment</th>
+              <th className={`${TH} ${SNUG}`}>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+        )}
         <tbody>
           {rows.length === 0 && (
             <tr>
               <td colSpan={7} className="p-0">
-                <p className={`${FULL_ROW} px-3 py-8 text-center text-ink-soft`}>
+                <p className={EMPTY_LIST}>
                   No renewals in this window.
                 </p>
               </td>
@@ -290,7 +294,7 @@ export function RenewalTable({
               <td className={`${TD} ${SNUG}`}>
                 <span className="font-mono">{formatDMY(row.dueDate)}</span>
                 {row.offSchedule && (
-                  <span className="mt-1 block w-fit rounded-full bg-gold-bg px-1.5 py-0.5 text-[10px] font-medium text-gold">
+                  <span className="mt-1 block w-fit rounded-full bg-gold-bg px-1.5 py-0.5 text-[11px] font-medium text-gold">
                     Off schedule
                   </span>
                 )}
@@ -311,8 +315,10 @@ export function RenewalTable({
                   <ManagedByPill value={row.managedBy} />
                 </span>
               </td>
-              <td className={`${TD} ${SNUG} text-right font-mono`}>{formatINR(row.amountDue)}</td>
-              <td className={`${TD} ${SNUG} font-mono text-[11.5px] text-ink-soft`}>
+              <td className={`${TD} ${SNUG} text-right font-mono`}>
+                <Amount value={row.amountDue} />
+              </td>
+              <td className={`${TD} ${SNUG} text-[12px] text-ink-soft`}>
                 {firedWindowsText(row.firedWindows)}
               </td>
               <td className={`${TD} ${SNUG}`}>

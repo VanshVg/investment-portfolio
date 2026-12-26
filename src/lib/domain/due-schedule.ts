@@ -1,4 +1,4 @@
-import { MONTHS_PER_STEP, nthDueDate, type DueFrequency } from './due-dates'
+import { MONTHS_PER_STEP, nthDueDate, type DueDateSchedule, type DueFrequency } from './due-dates'
 import { fromISODate, toISODate } from './dates'
 
 /**
@@ -82,4 +82,25 @@ export function dueDatesBetween(
   }
 
   return dates
+}
+
+/**
+ * The schedule to write when a holding's frequency changes but its due date
+ * does not, or null when the stored one still works.
+ *
+ * Occurrences are counted from the anchor, which stays on the first due date
+ * however often the holding is renewed. Under a new frequency the current due
+ * date may no longer be one of them: a policy renewed twice and then switched
+ * to a single premium would fall back to its very first date. Re-anchoring on
+ * the current date keeps it. When the date still fits, the anchor is left
+ * alone, because it may be holding a month-end the current date has lost.
+ */
+export function scheduleForFrequency(
+  current: DueDateSchedule,
+  frequency: DueFrequency,
+): DueDateSchedule | null {
+  const { anchorDueDate, nextDueDate } = current
+  if (!anchorDueDate || !nextDueDate) return null
+  if (dueDatesBetween(anchorDueDate, frequency, nextDueDate, nextDueDate).length > 0) return null
+  return { anchorDueDate: nextDueDate, nextDueDate }
 }

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { holdingInput, type HoldingInput } from '@/lib/validation/holdings'
 import { applyDueDateEdit } from '@/lib/domain/due-dates'
+import { scheduleForFrequency } from '@/lib/domain/due-schedule'
 import { fromPostgrestError, fromZodError, fromEmptyWrite, type ActionResult } from '@/lib/actions/result'
 import { householdIsLive } from './household'
 import { reconcileDueInstances } from '@/lib/reminders/reconcile'
@@ -39,7 +40,7 @@ const MEMBER_NOT_IN_FAMILY_ERROR: ActionResult = {
 const DUE_DATE_MOVED_ERROR: ActionResult = {
   ok: false,
   formError:
-    'The due date on this record changed while you were editing it — it may have been marked renewed. Refresh the page and enter the date again.',
+    'The due date on this record changed while you were editing it. It may have been marked renewed. Refresh the page and enter the date again.',
 }
 
 const MEMBER_REMOVED_ERROR: ActionResult = {
@@ -300,7 +301,7 @@ export async function updateHolding(
   // written by this action, so the column can never actually change).
   const { data: current, error: readError } = await supabase
     .from('holdings')
-    .select('anchor_due_date, next_due_date, category, member_id')
+    .select('anchor_due_date, next_due_date, due_frequency, category, member_id')
     .eq('id', id)
     .is('deleted_at', null)
     .maybeSingle()
@@ -345,12 +346,14 @@ export async function updateHolding(
 
   // Left untouched, the schedule columns are not written at all, so a renewal
   // that lands between the read above and this write is not overwritten.
+  // A changed frequency is the exception: it can leave the current date off
+  // the schedule, so the anchor may have to move with it.
+  const stored = { anchorDueDate: current.anchor_due_date, nextDueDate: current.next_due_date }
   const schedule = dateEdited
-    ? applyDueDateEdit(
-        { anchorDueDate: current.anchor_due_date, nextDueDate: current.next_due_date },
-        value.nextDueDate,
-      )
-    : null
+    ? applyDueDateEdit(stored, value.nextDueDate)
+    : value.dueFrequency !== current.due_frequency
+      ? scheduleForFrequency(stored, value.dueFrequency)
+      : null
 
   // The category pre-read above already proves this row is readable under RLS,
   // but a SELECT policy passing says nothing about the UPDATE policy: they are

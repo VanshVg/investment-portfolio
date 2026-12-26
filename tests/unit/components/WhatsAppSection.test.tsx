@@ -50,15 +50,18 @@ describe('WhatsAppSection', () => {
   })
 
   it('asks before going Live, and does nothing if the advisor declines', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { setWhatsAppMode } = setup()
     fireEvent.click(screen.getByRole('radio', { name: /^Live/ }))
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/clients will start receiving/i))
+    expect(screen.getByRole('alertdialog', { name: 'Switch WhatsApp to Live?' })).toHaveTextContent(
+      /clients will start receiving/i,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(setWhatsAppMode).not.toHaveBeenCalled()
     expect(screen.getByRole('radio', { name: /^Off/ })).toBeChecked()
 
-    confirm.mockReturnValue(true)
     fireEvent.click(screen.getByRole('radio', { name: /^Live/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
     await waitFor(() => expect(setWhatsAppMode).toHaveBeenCalledWith('live'))
   })
 

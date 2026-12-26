@@ -10,6 +10,8 @@ import { sendTestMessage, setWhatsAppMode } from './whatsapp-actions'
 import { whatsappConfig } from '@/lib/whatsapp/config'
 import { getWhatsAppMode } from '@/lib/whatsapp/settings'
 
+export const metadata = { title: 'Settings' }
+
 export default async function ReminderSettingsPage() {
   const supabase = await createServerSupabase()
 

@@ -111,6 +111,7 @@ describe('createFamily / updateFamily / deleteFamily server actions', () => {
       headName: 'Bhavesh Shah',
       headMobile: '98765 11111',
       notes: 'Prefers evening calls',
+      address: '12 Station Road, Bharuch',
       goalHorizonYears: '12',
       assumedCagr: '11.5',
     }
@@ -130,6 +131,7 @@ describe('createFamily / updateFamily / deleteFamily server actions', () => {
     expect(row?.head_name).toBe('Bhavesh Shah')
     expect(row?.head_mobile).toBe('+919876511111')
     expect(row?.notes).toBe('Prefers evening calls')
+    expect(row?.address).toBe('12 Station Road, Bharuch')
     expect(row?.goal_horizon_years).toBe(12)
     expect(Number(row?.assumed_cagr)).toBe(11.5)
     expect(row?.owner_advisor_id).toBe(advisorId)

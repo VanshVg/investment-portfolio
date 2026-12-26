@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { EARLIEST_YEAR, fromISODate, LATEST_YEAR } from '@/lib/domain/dates'
+import {
+  EARLIEST_BIRTH_YEAR,
+  EARLIEST_YEAR,
+  fromISODate,
+  LATEST_YEAR,
+  todayInIndia,
+} from '@/lib/domain/dates'
 
 /**
  * The building blocks every schema is made of, so a rule and its message are
@@ -112,3 +118,21 @@ export function isoDateRules(value: string, ctx: z.RefinementCtx) {
     })
   }
 }
+
+/** A birth date in storage form, optional: blank is stored as null. */
+export const optionalBirthDate = z
+  .string()
+  .nullable()
+  .transform((value) => value?.trim() || null)
+  .superRefine((value, ctx) => {
+    if (value === null) return
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? fromISODate(value) : null
+    // The year first: below 100, Date reads it as 19xx and calls the day invalid.
+    if (Number(value.slice(0, 4)) < EARLIEST_BIRTH_YEAR) {
+      ctx.addIssue({ code: 'custom', message: `Enter a year from ${EARLIEST_BIRTH_YEAR} onwards.` })
+    } else if (!date) {
+      ctx.addIssue({ code: 'custom', message: 'Enter a valid date.' })
+    } else if (value > todayInIndia()) {
+      ctx.addIssue({ code: 'custom', message: 'Date of birth cannot be in the future.' })
+    }
+  })

@@ -121,15 +121,34 @@ describe('EditableSection', () => {
   })
 
   it('confirms before discarding edited values', () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     setup()
     fireEvent.click(screen.getByRole('button', { name: 'Edit HDFC Click2Protect' }))
     fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'changed' } })
     fireEvent.keyDown(screen.getByLabelText('Plan name'), { key: 'Escape' })
 
-    expect(confirmSpy).toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog', { name: 'Discard your changes?' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Plan name')).toBeInTheDocument()
-    confirmSpy.mockRestore()
+  })
+
+  it('closes the editor once the discard is confirmed', () => {
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit HDFC Click2Protect' }))
+    fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'changed' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(screen.queryByLabelText('Plan name')).not.toBeInTheDocument()
+    expect(screen.getByText('HDFC Click2Protect')).toBeInTheDocument()
+  })
+
+  it('takes a field’s error away as soon as the field is changed', async () => {
+    setup({ onSave: async () => ({ ok: false, fieldErrors: { label: 'Plan name is required.' } }) })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add policy' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Plan name is required.')
+    fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'L' } })
+    expect(screen.queryByText('Plan name is required.')).not.toBeInTheDocument()
   })
 
   it('closes the editor after adding, rather than opening another blank one', async () => {
@@ -220,38 +239,38 @@ describe('EditableSection', () => {
   ]
 
   it('confirms before switching to a different row while dirty, and declining keeps the draft', () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     setup({ rows: twoRows })
     fireEvent.click(screen.getByRole('button', { name: 'Edit HDFC Click2Protect' }))
     fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'changed' } })
     fireEvent.click(screen.getByRole('button', { name: 'Edit Max Life Smart' }))
 
-    expect(confirmSpy).toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog', { name: 'Discard your changes?' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Plan name')).toHaveValue('changed')
-    confirmSpy.mockRestore()
   })
 
   it('switches to the other row once the discard is confirmed', () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     setup({ rows: twoRows })
     fireEvent.click(screen.getByRole('button', { name: 'Edit HDFC Click2Protect' }))
     fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'changed' } })
     fireEvent.click(screen.getByRole('button', { name: 'Edit Max Life Smart' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
 
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Plan name')).toHaveValue('Max Life Smart')
-    confirmSpy.mockRestore()
   })
 
   it('confirms before opening a blank draft from + Add while dirty', () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     setup()
     fireEvent.click(screen.getByRole('button', { name: 'Edit HDFC Click2Protect' }))
     fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'changed' } })
     fireEvent.click(screen.getByRole('button', { name: '+ Add policy' }))
 
-    expect(confirmSpy).toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog', { name: 'Discard your changes?' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Plan name')).toHaveValue('changed')
-    confirmSpy.mockRestore()
   })
 
   it('does not commit on Enter from a select field inside the editor', () => {

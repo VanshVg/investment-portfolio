@@ -5,6 +5,7 @@ import { LifeInsuranceSection } from '@/app/(app)/families/[familyId]/_component
 import { GeneralInsuranceSection } from '@/app/(app)/families/[familyId]/_components/GeneralInsuranceSection'
 import { MutualFundSection } from '@/app/(app)/families/[familyId]/_components/MutualFundSection'
 import { FixedIncomeSection } from '@/app/(app)/families/[familyId]/_components/FixedIncomeSection'
+import { DematSection } from '@/app/(app)/families/[familyId]/_components/DematSection'
 import { MembersSection } from '@/app/(app)/families/[familyId]/_components/MembersSection'
 import { FamilyHeader } from '@/app/(app)/families/[familyId]/_components/FamilyHeader'
 import { FamilyList } from '@/app/(app)/families/_components/FamilyList'
@@ -92,6 +93,10 @@ const KNOWN_UNREACHABLE = {
     // (which does have a periodic contribution) is ever added here, this
     // exclusion needs revisiting alongside a real widget and slot.
     fixed_income: ['periodicAmount', 'coveredMembers'],
+    // A demat account has no amount and no due date. The section has no
+    // control for any of them and sends fixed blanks on every save, whatever
+    // the row held, so none can be rejected through it.
+    demat: ['principalAmount', 'periodicAmount', 'nextDueDate', 'coveredMembers'],
   } as Partial<Record<HoldingCategory, string[]>>,
   // `relation` is an enum `<select>`, same reasoning as managedBy above.
   member: ['relation'],
@@ -106,7 +111,11 @@ const KNOWN_UNREACHABLE = {
     // but nothing in the UI can ever write, and therefore never rejects,
     // this specific key.
     fixed_income: ['maturity_date'],
+    // The day the invested amount was right. Set by the form from today's
+    // date, never typed, so it is always a valid one.
+    mutual_fund: ['invested_as_of'],
   } as Partial<Record<HoldingCategory, string[]>>,
+  // The add-row has no address box and sends none, so it cannot be rejected.
   // FamilyList's add-row never exposes goalHorizonYears/assumedCagr — every
   // family it creates gets the hardcoded, always-in-bounds defaults from
   // emptyDraft (8, 12), so the families_goal_horizon_positive /
@@ -114,7 +123,7 @@ const KNOWN_UNREACHABLE = {
   // control. They are reachable — and already slotted — through
   // FamilyHeader, tested separately below, which is where an advisor
   // actually edits them.
-  familyListCreate: ['goalHorizonYears', 'assumedCagr'],
+  familyListCreate: ['goalHorizonYears', 'assumedCagr', 'address'],
   // isActive is a checkbox: its value is always a real boolean supplied by
   // the browser, so z.boolean() can never reject anything this control
   // actually produces.
@@ -196,6 +205,7 @@ const HOLDING_SECTIONS: {
   },
   { name: 'MutualFundSection', Component: MutualFundSection, category: 'mutual_fund', addLabel: '+ Add holding' },
   { name: 'FixedIncomeSection', Component: FixedIncomeSection, category: 'fixed_income', addLabel: '+ Add holding' },
+  { name: 'DematSection', Component: DematSection, category: 'demat', addLabel: '+ Add demat account' },
 ]
 
 describe.each(HOLDING_SECTIONS)('$name error slots', ({ Component, category, addLabel }) => {
@@ -247,6 +257,7 @@ describe('FamilyHeader error slots', () => {
           headName: 'Rakesh',
           headMobile: '+919876543210',
           notes: null,
+          address: null,
           goalHorizonYears: 8,
           assumedCagr: 12,
         }}

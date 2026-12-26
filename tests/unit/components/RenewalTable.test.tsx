@@ -107,7 +107,7 @@ describe('RenewalTable', () => {
 
   it('shows a dash when no reminder window has fired yet', () => {
     renderTable([row({ firedWindows: [] })])
-    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.getByText('None sent')).toBeInTheDocument()
   })
 
   it('falls back to "Whole family" when the holding has no named member', () => {
@@ -312,7 +312,7 @@ describe('RenewalTable', () => {
     it('reverts to the previous value and shows an error when the write fails', async () => {
       const setPaymentStatus = vi.fn(async () => ({
         ok: false as const,
-        formError: 'That record could not be saved. It may have changed or been removed — refresh and try again.',
+        formError: 'That record could not be saved. It may have changed or been removed. Refresh and try again.',
       }))
       renderTable([row({ paymentStatus: 'unknown' })], setPaymentStatus)
 
@@ -324,7 +324,7 @@ describe('RenewalTable', () => {
 
       await waitFor(() =>
         expect(screen.getByRole('alert')).toHaveTextContent(
-          'That record could not be saved. It may have changed or been removed — refresh and try again.',
+          'That record could not be saved. It may have changed or been removed. Refresh and try again.',
         ),
       )
       expect(select.value).toBe('unknown')
@@ -344,7 +344,7 @@ describe('RenewalTable', () => {
       const setPaymentStatus = vi.fn(async () => ({
         ok: false as const,
         formError:
-          'That record could not be saved. It may have changed or been removed — refresh and try again.',
+          'That record could not be saved. It may have changed or been removed. Refresh and try again.',
       }))
       renderTable([row({ paymentStatus: 'unknown' })], setPaymentStatus)
 
@@ -357,7 +357,7 @@ describe('RenewalTable', () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
 
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'That record could not be saved. It may have changed or been removed — refresh and try again.',
+        'That record could not be saved. It may have changed or been removed. Refresh and try again.',
       )
       expect(select.value).toBe('unknown')
 

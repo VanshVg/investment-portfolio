@@ -2,22 +2,22 @@
 
 import { EditableSection, SNUG } from '@/components/ledger/EditableSection'
 import { CheckboxField, Field, TextField } from '@/components/ledger/Field'
+import { Missing } from '@/components/ledger/Missing'
+import { DateField } from '@/components/ledger/DateField'
 import { inputClass } from '@/components/ui/styles'
+import { EARLIEST_BIRTH_YEAR, formatDMY, todayInIndia } from '@/lib/domain/dates'
 import { memberRelations } from '@/lib/validation/members'
 import type { Member, MemberRelation } from '@/lib/queries/families'
 import type { ActionResult } from '@/lib/actions/result'
 import { CELL } from './holding-fields'
+import { ageLabel, relationLabel } from './member-labels'
 
 interface Draft {
   name: string
   relation: MemberRelation
+  dateOfBirth: string | null
   mobile: string
   whatsappConsent: boolean
-}
-
-/** Stored lowercase; shown capitalised, as the read row already shows them. */
-function relationLabel(relation: string): string {
-  return relation.charAt(0).toUpperCase() + relation.slice(1)
 }
 
 export function MembersSection({
@@ -35,6 +35,8 @@ export function MembersSection({
   updateMember: (id: string, familyId: string, input: unknown) => Promise<ActionResult>
   deleteMember: (id: string, familyId: string) => Promise<ActionResult>
 }) {
+  const today = todayInIndia()
+
   return (
     <EditableSection<Member, Draft>
       title="Family members"
@@ -42,6 +44,7 @@ export function MembersSection({
       columns={[
         { key: 'name', label: 'Name' },
         { key: 'relation', label: 'Relation', width: SNUG },
+        { key: 'born', label: 'Date of birth', width: SNUG },
         { key: 'mobile', label: 'Mobile', width: SNUG },
         { key: 'consent', label: 'WhatsApp', width: SNUG },
       ]}
@@ -52,7 +55,15 @@ export function MembersSection({
         <>
           <td className={`${CELL} font-medium`}>{row.name}</td>
           <td className={`whitespace-nowrap ${CELL}`}>{relationLabel(row.relation)}</td>
-          <td className={`whitespace-nowrap ${CELL} font-mono`}>{row.mobile ?? '—'}</td>
+          <td className={`whitespace-nowrap ${CELL} font-mono`}>
+            {row.dateOfBirth ? formatDMY(row.dateOfBirth) : <Missing />}
+            {row.dateOfBirth && (
+              <span className="mt-0.5 block font-sans text-[11.5px] text-ink-soft">
+                {ageLabel(row.dateOfBirth, today)}
+              </span>
+            )}
+          </td>
+          <td className={`whitespace-nowrap ${CELL} font-mono`}>{row.mobile ?? <Missing />}</td>
           <td className={`whitespace-nowrap ${CELL}`}>
             {row.whatsappConsent ? (
               <span className="inline-block rounded-full bg-teal-bg px-2 py-0.5 text-[11px] font-medium text-teal">
@@ -91,6 +102,14 @@ export function MembersSection({
                 ))}
               </select>
             </Field>
+            <DateField
+              id="member-born"
+              label="Date of birth"
+              value={draft.dateOfBirth}
+              onChange={(dateOfBirth) => set({ dateOfBirth })}
+              error={errors.dateOfBirth}
+              years={{ earliest: EARLIEST_BIRTH_YEAR, latest: Number(today.slice(0, 4)) }}
+            />
             <TextField
               id="member-mobile"
               label="Mobile"
@@ -122,10 +141,17 @@ export function MembersSection({
       toDraft={(row) => ({
         name: row.name,
         relation: row.relation,
+        dateOfBirth: row.dateOfBirth,
         mobile: row.mobile ?? '',
         whatsappConsent: row.whatsappConsent,
       })}
-      emptyDraft={() => ({ name: '', relation: 'other', mobile: '', whatsappConsent: false })}
+      emptyDraft={() => ({
+        name: '',
+        relation: 'other',
+        dateOfBirth: null,
+        mobile: '',
+        whatsappConsent: false,
+      })}
       onSave={(draft, id) =>
         id === null ? createMember(familyId, draft) : updateMember(id, familyId, draft)
       }

@@ -3,10 +3,10 @@
 import { EditableSection, SNUG } from '@/components/ledger/EditableSection'
 import { NumberField, TextField } from '@/components/ledger/Field'
 import { ManagedByPill } from '@/components/ledger/ManagedByPill'
+import { Amount, Missing } from '@/components/ledger/Missing'
 import { MemberSelect, memberName } from '@/components/ledger/MemberSelect'
 import { MoneyInput } from '@/components/ledger/MoneyInput'
 import { DateField } from '@/components/ledger/DateField'
-import { formatINR } from '@/lib/domain/money'
 import { formatDMY } from '@/lib/domain/dates'
 import type { Holding, Member } from '@/lib/queries/families'
 import type { ActionResult } from '@/lib/actions/result'
@@ -18,7 +18,13 @@ import {
   toHoldingDraft,
   type HoldingDraft,
 } from './holding-draft'
-import { CELL, ManagedBySelect, RemindersToggle } from './holding-fields'
+import {
+  CELL,
+  ManagedBySelect,
+  PremiumFrequencyNote,
+  PremiumFrequencySelect,
+  RemindersToggle,
+} from './holding-fields'
 
 export function LifeInsuranceSection({
   familyId,
@@ -40,12 +46,12 @@ export function LifeInsuranceSection({
   return (
     <EditableSection<Holding, HoldingDraft>
       title="Life insurance"
-      description="Mark each policy as managed by you or held externally — external entries are consolidation opportunities."
+      description="Mark each policy as managed by you or held externally. External entries are consolidation opportunities."
       columns={[
         { key: 'member', label: 'Member', width: SNUG },
         { key: 'plan', label: 'Plan name' },
         { key: 'sum', label: 'Sum assured', width: SNUG, align: 'right' },
-        { key: 'premium', label: 'Annual premium', width: SNUG, align: 'right' },
+        { key: 'premium', label: 'Premium', width: SNUG, align: 'right' },
         { key: 'due', label: 'Due date', width: SNUG },
         { key: 'managed', label: 'Managed by', width: SNUG },
       ]}
@@ -56,10 +62,15 @@ export function LifeInsuranceSection({
         <>
           <td className={`whitespace-nowrap ${CELL}`}>{nameOf(row.memberId)}</td>
           <td className={`${CELL} font-medium`}>{row.label}</td>
-          <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>{formatINR(row.principalAmount)}</td>
-          <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>{formatINR(row.periodicAmount)}</td>
+          <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>
+              <Amount value={row.principalAmount} />
+            </td>
+          <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>
+            <Amount value={row.periodicAmount} />
+            <PremiumFrequencyNote value={row.dueFrequency} />
+          </td>
           <td className={`whitespace-nowrap ${CELL} font-mono`}>
-            {row.nextDueDate ? formatDMY(row.nextDueDate) : '—'}
+            {row.nextDueDate ? formatDMY(row.nextDueDate) : <Missing>No date</Missing>}
           </td>
           <td className={`whitespace-nowrap ${CELL}`}>
             <ManagedByPill value={row.managedBy} />
@@ -95,10 +106,15 @@ export function LifeInsuranceSection({
           />
           <MoneyInput
             id="life-premium"
-            label="Annual premium"
+            label="Premium"
             value={draft.periodicAmount}
             onChange={(periodicAmount) => set({ periodicAmount })}
             error={errors.periodicAmount}
+          />
+          <PremiumFrequencySelect
+            id="life-frequency"
+            value={draft.dueFrequency}
+            onChange={(dueFrequency) => set({ dueFrequency })}
           />
           <DateField
             id="life-due"
@@ -129,11 +145,19 @@ export function LifeInsuranceSection({
           />
           <NumberField
             id="life-term"
-            label="Term (years)"
+            label="Policy term (years)"
             min={1}
             value={detail(draft, 'term_years')}
             onChange={(value) => set(setDetail(draft, 'term_years', value))}
             error={detailError(errors, 'term_years')}
+          />
+          <NumberField
+            id="life-paying-term"
+            label="Premium paying term (years)"
+            min={1}
+            value={detail(draft, 'premium_paying_term_years')}
+            onChange={(value) => set(setDetail(draft, 'premium_paying_term_years', value))}
+            error={detailError(errors, 'premium_paying_term_years')}
           />
           <TextField
             id="life-institution"

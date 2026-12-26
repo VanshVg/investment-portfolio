@@ -20,6 +20,7 @@ export async function createMember(familyId: string, input: unknown): Promise<Ac
       family_id: familyId,
       name: parsed.data.name,
       relation: parsed.data.relation,
+      date_of_birth: parsed.data.dateOfBirth,
       mobile: parsed.data.mobile,
       whatsapp_consent: parsed.data.whatsappConsent,
     })
@@ -51,6 +52,7 @@ export async function updateMember(
     .update({
       name: parsed.data.name,
       relation: parsed.data.relation,
+      date_of_birth: parsed.data.dateOfBirth,
       mobile: parsed.data.mobile,
       whatsapp_consent: parsed.data.whatsappConsent,
     })

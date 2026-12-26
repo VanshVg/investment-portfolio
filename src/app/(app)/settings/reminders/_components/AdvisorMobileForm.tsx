@@ -6,7 +6,6 @@ import { FieldError, fieldErrorProps } from '@/components/ledger/FieldError'
 import {
   buttonClass,
   CARD,
-  FIELD_LABEL,
   inputClass,
   SECTION_LEAD,
   SECTION_TITLE,
@@ -51,11 +50,11 @@ export function AdvisorMobileForm({
     <section className={`${CARD} px-5 py-4`}>
       <h2 className={SECTION_TITLE}>Your mobile number</h2>
       <p className={SECTION_LEAD}>
-        Every reminder is sent here too — including the cross-sell reminders for policies managed
+        Every reminder is sent here too, including the cross-sell reminders for policies managed
         elsewhere, which the client never sees.
       </p>
       <form onSubmit={submit} noValidate className="mt-3 flex flex-col gap-1">
-        <label htmlFor="mobile" className={FIELD_LABEL}>
+        <label htmlFor="mobile" className="sr-only">
           Your mobile number
         </label>
         <div className="flex flex-wrap items-center gap-2">
@@ -64,6 +63,7 @@ export function AdvisorMobileForm({
             value={value}
             onChange={(event) => {
               setValue(event.target.value)
+              setErrors({})
               setSaved(false)
             }}
             placeholder="98765 43210"
@@ -82,7 +82,7 @@ export function AdvisorMobileForm({
         <FieldError id="mobile" message={errors.mobile} />
         {!value.trim() && !errors.mobile && (
           <p className="text-[12px] text-gold">
-            Not set yet — reminders for policies managed elsewhere have no one to go to until it is.
+            Not set yet. Until it is, reminders for policies managed elsewhere have no one to go to.
           </p>
         )}
       </form>

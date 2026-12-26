@@ -33,9 +33,19 @@ body {
   outline-offset: 2px;
 }
 
-/* A checkbox in the brand colour rather than the browser's default blue. */
-input[type='checkbox'] {
+/* Checkboxes and radios in the brand colour, not the browser's default blue. */
+input[type='checkbox'],
+input[type='radio'] {
   accent-color: var(--navy);
+}
+
+/* Under 16px, an iPhone zooms the page into a field the moment it is tapped. */
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 /* Search fields draw their own clear button (see FamilySearch), so the

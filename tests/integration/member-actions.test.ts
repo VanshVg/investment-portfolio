@@ -117,7 +117,8 @@ describe('createMember / updateMember / deleteMember server actions', () => {
     revalidatePath.mockClear()
     const input = {
       name: 'Aarav — action create',
-      relation: 'son',
+      relation: 'son_in_law',
+      dateOfBirth: '1938-03-15',
       mobile: '98765 22222',
       whatsappConsent: true,
     }
@@ -135,7 +136,8 @@ describe('createMember / updateMember / deleteMember server actions', () => {
     expect(error).toBeNull()
     expect(row?.family_id).toBe(familyId)
     expect(row?.name).toBe('Aarav — action create')
-    expect(row?.relation).toBe('son')
+    expect(row?.relation).toBe('son_in_law')
+    expect(row?.date_of_birth).toBe('1938-03-15')
     expect(row?.mobile).toBe('+919876522222')
     expect(row?.whatsapp_consent).toBe(true)
 

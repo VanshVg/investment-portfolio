@@ -78,7 +78,7 @@ describe('LifeInsuranceSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '+ Add policy' }))
     fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'Max Life Smart' } })
-    fireEvent.change(screen.getByLabelText('Term (years)'), { target: { value: '-5' } })
+    fireEvent.change(screen.getByLabelText('Policy term (years)'), { target: { value: '-5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() =>
@@ -86,7 +86,7 @@ describe('LifeInsuranceSection', () => {
     )
     // Never discard input: the rejected save keeps the editor open with what was typed.
     expect(screen.getByLabelText('Plan name')).toHaveValue('Max Life Smart')
-    expect(screen.getByLabelText('Term (years)')).toHaveValue(-5)
+    expect(screen.getByLabelText('Policy term (years)')).toHaveValue(-5)
   })
   it('carries the reminder toggle through to the saved holding', async () => {
     // Insurance renewals are exactly what an advisor wants chasing, so the
@@ -103,5 +103,48 @@ describe('LifeInsuranceSection', () => {
     await waitFor(() => expect(createHolding).toHaveBeenCalled())
     const input = (createHolding.mock.calls[0] as unknown[])[1] as Record<string, unknown>
     expect(input.remindersEnabled).toBe(false)
+  })
+
+  it('offers the five premium frequencies, yearly unless changed, and saves the choice', async () => {
+    const { createHolding } = renderSection()
+    fireEvent.click(screen.getByRole('button', { name: '+ Add policy' }))
+    const select = screen.getByLabelText('Premium frequency') as HTMLSelectElement
+    expect(Array.from(select.options, (option) => option.text)).toEqual([
+      'Yearly',
+      'Half-yearly',
+      'Quarterly',
+      'Monthly',
+      'Single premium',
+    ])
+    expect(select).toHaveValue('annual')
+
+    fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'Jeevan Anand' } })
+    fireEvent.change(select, { target: { value: 'one_time' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(createHolding).toHaveBeenCalledWith('f1', expect.objectContaining({ dueFrequency: 'one_time' })),
+    )
+  })
+
+  it('says how often the listed premium is paid', () => {
+    renderSection({ holdings: [{ ...holdings[0], dueFrequency: 'half_yearly' as const }] })
+    expect(screen.getByText('₹12,500').closest('td')).toHaveTextContent('Half-yearly')
+  })
+
+  it('saves the premium paying term apart from the policy term', async () => {
+    const { createHolding } = renderSection()
+    fireEvent.click(screen.getByRole('button', { name: '+ Add policy' }))
+    fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'Jeevan Anand' } })
+    fireEvent.change(screen.getByLabelText('Policy term (years)'), { target: { value: '20' } })
+    fireEvent.change(screen.getByLabelText('Premium paying term (years)'), { target: { value: '10' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(createHolding).toHaveBeenCalledWith(
+        'f1',
+        expect.objectContaining({ details: { term_years: 20, premium_paying_term_years: 10 } }),
+      ),
+    )
   })
 })

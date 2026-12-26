@@ -11,6 +11,6 @@ describe('formatDateTimeIST', () => {
   })
 
   it('shows a dash for nothing', () => {
-    expect(formatDateTimeIST(null)).toBe('—')
+    expect(formatDateTimeIST(null)).toBe('No date')
   })
 })

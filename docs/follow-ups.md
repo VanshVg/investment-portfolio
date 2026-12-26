@@ -63,8 +63,11 @@ longer be served from the app at all, because the app no longer destroys data.
 
 ## D4. What should `amount_due` show for a fixed-income maturity? — decided
 
-**Decision:** an optional **Maturity amount** on fixed income; the renewals
-"Amount due" shows it, falling back to the amount invested. The rule lives in
+**Decision:** the renewals "Amount due" shows the maturity amount calculated
+from the deposit's terms, which the form shows but does not let anyone edit. A
+row missing the terms falls back to a figure typed before that, then to the
+amount invested. Every cumulative holding is compounded quarterly; a bond that
+compounds yearly will read slightly high. The rule lives in
 `src/lib/reminders/amount-due.ts` (`amountDueFor`), used by generation and by
 the refresh of untouched future instances.
 
@@ -322,7 +325,10 @@ rather than inheriting the table policies.
 family member's name did not appear. This gets more likely as multi-individual
 health policies accumulate.
 
-## T16. `formatINR(null)` shows "₹0", which reads as "no cover" when the figure is just missing
+## T16. `formatINR(null)` shows "₹0", which reads as "no cover" when the figure is just missing — resolved
+
+**Resolved:** the holding tables use `Amount` (`src/components/ledger/Missing.tsx`),
+which shows "Not added" for a null amount. `formatINR` itself is unchanged.
 
 `formatINR` in `src/lib/domain/money.ts` is `RUPEES.format(Math.round(value ?? 0))`,
 so a null amount renders as "₹0", not a dash. All four holding sections call it

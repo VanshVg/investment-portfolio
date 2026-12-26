@@ -75,7 +75,7 @@ describe('advisorSummaryParams', () => {
       }),
     ).toEqual([
       '2',
-      'Patel – LIC Jeevan (15-03-2027); Shah – Star Health (20-03-2027)',
+      'Patel: LIC Jeevan (15-03-2027); Shah: Star Health (20-03-2027)',
       '1',
       'https://example.app/renewals',
     ])

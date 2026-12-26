@@ -55,13 +55,31 @@ describe('holding detail validation', () => {
     expect(parsed.details).toMatchObject({ sub_category: 'vehicle' })
   })
 
-  it('requires general insurance to name the insured asset', () => {
+  it('accepts a health policy with no insured asset', () => {
     const result = holdingInput.safeParse({
       ...base,
       category: 'general_insurance',
       details: { sub_category: 'health', policy_type: 'Floater' },
     })
+    expect(result.success).toBe(true)
+  })
+
+  it('treats a vehicle asset made only of spaces as missing', () => {
+    const result = holdingInput.safeParse({
+      ...base,
+      category: 'general_insurance',
+      details: { sub_category: 'vehicle', insured_asset: '   ', policy_type: 'Comprehensive' },
+    })
     expect(result.success).toBe(false)
+  })
+
+  it('accepts a premium paying term as long as the policy term', () => {
+    const result = holdingInput.safeParse({
+      ...base,
+      category: 'life_insurance',
+      details: { term_years: 20, premium_paying_term_years: 20 },
+    })
+    expect(result.success).toBe(true)
   })
 
   it('rejects a general insurance sub-category outside the allowed set', () => {
@@ -236,7 +254,7 @@ describe('holdingInput', () => {
     const parsed = holdingInput.parse({
       ...base,
       category: 'fixed_income',
-      details: { asset_type: 'Bank FD', interest_rate: 6.5, payout_frequency: 'Quarterly', remarks: 'Senior citizen rate' },
+      details: { asset_type: 'Bank FD', interest_rate: 6.5, payout_frequency: 'quarterly', remarks: 'Senior citizen rate' },
     })
     expect(parsed.category).toBe('fixed_income')
   })
@@ -257,5 +275,34 @@ describe('holdingInput', () => {
       details: { asset_type: 'FD', sub_category: 'health', insured_asset: 'Self', policy_type: 'Floater' },
     })
     expect(result.success).toBe(false)
+  })
+})
+
+describe('fixed income terms', () => {
+  const fd = (details: Record<string, unknown>) =>
+    holdingInput.safeParse({
+      memberId: null,
+      managedBy: 'self',
+      label: 'FD',
+      institution: '',
+      principalAmount: 100000,
+      periodicAmount: null,
+      nextDueDate: '2031-01-15',
+      dueFrequency: 'one_time',
+      remindersEnabled: true,
+      category: 'fixed_income',
+      details: { asset_type: 'FD', ...details },
+    })
+
+  it('accepts a start date before maturity', () => {
+    expect(fd({ start_date: '2026-01-15', payout_type: 'cumulative' }).success).toBe(true)
+  })
+
+  it('refuses a start date on or after maturity, beside the start date', () => {
+    const result = fd({ start_date: '2031-01-15' })
+    expect(result.error?.issues[0]).toMatchObject({
+      path: ['details', 'start_date'],
+      message: 'Start date must be before the maturity date.',
+    })
   })
 })

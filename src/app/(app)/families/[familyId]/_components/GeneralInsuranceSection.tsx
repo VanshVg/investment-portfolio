@@ -4,11 +4,11 @@ import { EditableSection, SNUG } from '@/components/ledger/EditableSection'
 import { Field, TextField } from '@/components/ledger/Field'
 import { fieldErrorProps } from '@/components/ledger/FieldError'
 import { ManagedByPill } from '@/components/ledger/ManagedByPill'
+import { Amount, Missing } from '@/components/ledger/Missing'
 import { MemberSelect, memberName } from '@/components/ledger/MemberSelect'
 import { MoneyInput } from '@/components/ledger/MoneyInput'
 import { DateField } from '@/components/ledger/DateField'
 import { inputClass } from '@/components/ui/styles'
-import { formatINR } from '@/lib/domain/money'
 import { formatDMY } from '@/lib/domain/dates'
 import type { Holding, Member } from '@/lib/queries/families'
 import type { ActionResult } from '@/lib/actions/result'
@@ -20,8 +20,15 @@ import {
   toHoldingDraft,
   type HoldingDraft,
 } from './holding-draft'
-import { CELL, ManagedBySelect, RemindersToggle } from './holding-fields'
+import {
+  CELL,
+  ManagedBySelect,
+  PremiumFrequencyNote,
+  PremiumFrequencySelect,
+  RemindersToggle,
+} from './holding-fields'
 import { CoveredMembers } from './CoveredMembers'
+import { CoveredTable } from './CoveredTable'
 
 /** How many people a health policy covers, and whether each has their own sum. */
 const COVER_TYPES: { value: string; label: string }[] = [
@@ -42,8 +49,8 @@ function coverTypeOf(draft: HoldingDraft): string {
 /**
  * What the Coverage column shows for several people on their own sums: the
  * sum of what each is insured for. Null when no one has an amount, so the
- * column can show a dash: formatINR renders a missing amount as ₹0, which
- * would claim the policy insures nobody for anything.
+ * column can say so: formatINR renders a missing amount as ₹0, which would
+ * claim the policy insures nobody for anything.
  */
 function totalCovered(covered: Holding['coveredMembers']): number | null {
   const amounts = covered.map((entry) => entry.amount).filter((amount): amount is number => amount !== null)
@@ -65,7 +72,8 @@ function hasPerPersonSums(draft: HoldingDraft): boolean {
 }
 
 /**
- * The row as it is saved. A vehicle policy insures one vehicle, so it goes out
+ * The row as it is saved. A health policy insures people, so it goes out with
+ * no insured asset, including one left by an older row. A vehicle policy insures one vehicle, so it goes out
  * with nobody covered and no cover type — a list or a cover type left behind
  * by a category change is a fact about the row that is not true, and the
  * server rightly refuses it.
@@ -77,8 +85,11 @@ function hasPerPersonSums(draft: HoldingDraft): boolean {
  */
 function toSaved(draft: HoldingDraft) {
   const input = { ...draft, category: 'general_insurance' as const }
-  if (isHealth(draft)) return input
   const details = { ...draft.details }
+  if (isHealth(draft)) {
+    delete details.insured_asset
+    return { ...input, details }
+  }
   delete details.cover_type
   return { ...input, details, coveredMembers: [] }
 }
@@ -91,7 +102,7 @@ const SUB_CATEGORIES: { value: string; label: string }[] = [
 ]
 
 function subCategoryLabel(value: unknown): string {
-  return SUB_CATEGORIES.find((option) => option.value === value)?.label ?? '—'
+  return SUB_CATEGORIES.find((option) => option.value === value)?.label ?? 'No category'
 }
 
 export function GeneralInsuranceSection({
@@ -135,18 +146,11 @@ export function GeneralInsuranceSection({
       rowLabel={(row) => row.label}
       renderRead={(row) => {
         const details = (row.details ?? {}) as Record<string, unknown>
-        const insuredAsset = String(details.insured_asset ?? '').trim()
         const draft = toHoldingDraft(row)
+        const insuredAsset = isHealth(draft) ? '' : detail(draft, 'insured_asset').trim()
         const coverType = isHealth(draft) ? coverTypeOf(draft) : null
         const multi = coverType === 'multi_individual'
         const total = multi ? totalCovered(row.coveredMembers) : null
-        // Rows are only ever meaningful where the form offers a control for
-        // them: on health, under a cover type that lists people. A row left
-        // behind by a category change, or the single row individual cover
-        // accepts, would otherwise print names this policy does not stand for
-        // — in the individual case, the same name the Member column shows.
-        const namesCovered =
-          coverType !== null && coverType !== 'individual' && row.coveredMembers.length > 0
         return (
           <>
             <td className={`whitespace-nowrap ${CELL}`}>{nameOf(row.memberId)}</td>
@@ -159,25 +163,34 @@ export function GeneralInsuranceSection({
                     routinely the same string — the registration number — and
                     printing it twice is noise, not information. */}
                 {insuredAsset && insuredAsset !== row.label && <span> · {insuredAsset}</span>}
-                {/* Removed people stay named: they are on the insurer's
-                    schedule whether or not they are still in the family. */}
-                {namesCovered && (
-                  <span> · {row.coveredMembers.map((entry) => nameOf(entry.memberId)).join(', ')}</span>
-                )}
               </span>
             </td>
             <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>
-              {multi ? (total === null ? '—' : formatINR(total)) : formatINR(row.principalAmount)}
+              <Amount value={multi ? total : row.principalAmount} />
             </td>
-            <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>{formatINR(row.periodicAmount)}</td>
+            <td className={`whitespace-nowrap ${CELL} text-right font-mono`}>
+              <Amount value={row.periodicAmount} />
+              <PremiumFrequencyNote value={row.dueFrequency} />
+            </td>
             <td className={`whitespace-nowrap ${CELL} font-mono`}>
-              {row.nextDueDate ? formatDMY(row.nextDueDate) : '—'}
+              {row.nextDueDate ? formatDMY(row.nextDueDate) : <Missing>No date</Missing>}
             </td>
             <td className={`whitespace-nowrap ${CELL}`}>
               <ManagedByPill value={row.managedBy} />
             </td>
           </>
         )
+      }}
+      // Rows are only ever meaningful where the form offers a control for
+      // them: on health, under a cover type that lists people. A row left
+      // behind by a category change, or the single row individual cover
+      // accepts, would otherwise print names this policy does not stand for
+      // — in the individual case, the same name the Member column shows.
+      renderBelow={(row) => {
+        const draft = toHoldingDraft(row)
+        const coverType = coverTypeOf(draft)
+        if (!isHealth(draft) || coverType === 'individual' || row.coveredMembers.length === 0) return null
+        return <CoveredTable policy={row} members={members} floater={coverType === 'floater'} />
       }}
       renderEdit={(draft, set, errors) => (
         <>
@@ -227,6 +240,11 @@ export function GeneralInsuranceSection({
             value={draft.periodicAmount}
             onChange={(periodicAmount) => set({ periodicAmount })}
             error={errors.periodicAmount}
+          />
+          <PremiumFrequencySelect
+            id="gi-frequency"
+            value={draft.dueFrequency}
+            onChange={(dueFrequency) => set({ dueFrequency })}
           />
           <DateField
             id="gi-due"
@@ -294,15 +312,19 @@ export function GeneralInsuranceSection({
       )}
       renderDetails={(draft, set, errors) => (
         <>
-          <TextField
-            id="gi-asset"
-            required
-            label="Insured asset"
-            value={detail(draft, 'insured_asset')}
-            onChange={(value) => set(setDetail(draft, 'insured_asset', value))}
-            error={detailError(errors, 'insured_asset')}
-            placeholder="Vehicle number, or who is covered"
-          />
+          {/* Health insures people, named above, so it has no asset to give.
+              Kept while it carries a rejection, as Coverage is. */}
+          {(!isHealth(draft) || detailError(errors, 'insured_asset')) && (
+            <TextField
+              id="gi-asset"
+              required
+              label="Insured asset"
+              value={detail(draft, 'insured_asset')}
+              onChange={(value) => set(setDetail(draft, 'insured_asset', value))}
+              error={detailError(errors, 'insured_asset')}
+              placeholder="Vehicle number, or what is insured"
+            />
+          )}
           <TextField
             id="gi-policy-type"
             required

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { GeneralInsuranceSection } from '@/app/(app)/families/[familyId]/_components/GeneralInsuranceSection'
 import { fromZodError } from '@/lib/actions/result'
 import { holdingInput } from '@/lib/validation/holdings'
@@ -29,6 +29,7 @@ function makeMember(id: string, name: string, removed = false): Member {
     mobile: null,
     whatsappConsent: false,
     whatsappConsentAt: null,
+    dateOfBirth: null,
     removed,
   }
 }
@@ -148,7 +149,6 @@ describe('CoveredMembers', () => {
     renderSection({ createHolding })
     openNewPolicy()
     fireEvent.change(screen.getByLabelText('Policy name'), { target: { value: 'Star Family Health' } })
-    fireEvent.change(screen.getByLabelText('Insured asset'), { target: { value: 'Family' } })
     fireEvent.change(screen.getByLabelText('Policy type'), { target: { value: 'Individual sums' } })
     chooseCoverType('multi_individual')
     fireEvent.click(screen.getByLabelText('Priya'))
@@ -331,10 +331,49 @@ describe('Workspace row', () => {
   const coverageOf = (label: string) =>
     screen.getByText(label).closest('tr')!.querySelectorAll('td')[2]
 
-  it('names the covered people under the policy name', () => {
-    renderSection({ holdings: [healthHolding({ coveredMembers: trio })] })
-    const policy = screen.getByText('Star Family Health').closest('td')!
-    expect(policy).toHaveTextContent('Health · Family · Priya, Rahul, Nilesh (removed)')
+  const coveredRows = (label: string) =>
+    within(screen.getByRole('table', { name: `People covered by ${label}` }))
+      .getAllByRole('row')
+      .map((row) => Array.from(row.children, (cell) => cell.textContent))
+
+  it('lists each covered person with their own sum under the policy', () => {
+    renderSection({
+      holdings: [
+        healthHolding({
+          coveredMembers: [
+            { memberId: PRIYA, amount: 500000 },
+            { memberId: RAHUL, amount: 300000 },
+            { memberId: NILESH, amount: null },
+          ],
+        }),
+      ],
+    })
+    expect(coveredRows('Star Family Health')).toEqual([
+      ['Name', 'Relation', 'Age', 'Sum insured'],
+      ['Priya', 'Self', 'Not added', '₹5,00,000'],
+      ['Rahul', 'Self', 'Not added', '₹3,00,000'],
+      ['Nilesh (removed)', 'Self', 'Not added', 'Not added'],
+    ])
+  })
+
+  it('shows a floater’s one sum against everyone who shares it', () => {
+    renderSection({
+      holdings: [
+        healthHolding({
+          principalAmount: 1000000,
+          details: { sub_category: 'health', cover_type: 'floater' },
+          coveredMembers: [
+            { memberId: PRIYA, amount: null },
+            { memberId: RAHUL, amount: null },
+          ],
+        }),
+      ],
+    })
+    expect(coveredRows('Star Family Health')).toEqual([
+      ['Name', 'Relation', 'Age', 'Sum insured'],
+      ['Priya', 'Self', 'Not added', '₹10,00,000 shared'],
+      ['Rahul', 'Self', 'Not added'],
+    ])
   })
 
   it('totals the per-person amounts in the Coverage column for multi-individual', () => {
@@ -342,7 +381,7 @@ describe('Workspace row', () => {
     expect(coverageOf('Star Family Health')).toHaveTextContent('₹15,00,000')
   })
 
-  it('shows an em dash, not zero, when multi-individual has no amounts', () => {
+  it('says so, rather than showing zero, when multi-individual has no amounts', () => {
     renderSection({
       holdings: [
         healthHolding({
@@ -355,7 +394,7 @@ describe('Workspace row', () => {
       ],
     })
     const coverage = coverageOf('Star Family Health')
-    expect(coverage).toHaveTextContent('—')
+    expect(coverage).toHaveTextContent('Not added')
     expect(coverage).not.toHaveTextContent('0')
   })
 
@@ -392,6 +431,7 @@ describe('Workspace row', () => {
     const policy = screen.getByText('GJ-01-AB-1234').closest('td')!
     expect(policy).toHaveTextContent('Vehicle')
     expect(policy).not.toHaveTextContent('Priya')
+    expect(screen.queryByRole('table', { name: /People covered/ })).not.toBeInTheDocument()
     expect(coverageOf('GJ-01-AB-1234')).toHaveTextContent('₹4,00,000')
   })
 
@@ -409,6 +449,7 @@ describe('Workspace row', () => {
       ],
     })
     expect(screen.getByText('Solo plan').closest('td')!).not.toHaveTextContent('Priya')
+    expect(screen.queryByRole('table', { name: /People covered/ })).not.toBeInTheDocument()
   })
 
   it('shows the holding’s own coverage for floater and individual', () => {

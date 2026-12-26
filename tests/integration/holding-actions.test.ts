@@ -243,6 +243,77 @@ describe('createHolding / updateHolding / deleteHolding server actions', () => {
     await admin.from('holdings').delete().eq('id', holding!.id)
   })
 
+  it('saves a demat account with no schedule and so no due instances', async () => {
+    const admin = adminClient()
+    const { data: holder } = await admin
+      .from('family_members')
+      .insert({ family_id: familyId, name: 'Demat holder', relation: 'self' })
+      .select('id')
+      .single()
+
+    const result = await createHolding(familyId, {
+      memberId: holder!.id,
+      managedBy: 'external',
+      label: 'Zerodha',
+      institution: '',
+      principalAmount: null,
+      periodicAmount: null,
+      nextDueDate: null,
+      dueFrequency: 'one_time',
+      remindersEnabled: false,
+      category: 'demat',
+      details: { bo_id: '1208160012345678' },
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error('expected ok result')
+
+    const { data: row } = await admin.from('holdings').select('*').eq('id', result.id).single()
+    expect(row?.category).toBe('demat')
+    expect(row?.details).toEqual({ bo_id: '1208160012345678' })
+    const { data: instances } = await admin.from('due_instances').select('id').eq('holding_id', result.id)
+    expect(instances).toEqual([])
+
+    await admin.from('holdings').delete().eq('id', result.id)
+    await admin.from('family_members').delete().eq('id', holder!.id)
+  })
+
+  it('keeps a renewed policy on its current date when it becomes single premium', async () => {
+    const admin = adminClient()
+    const { data: holding } = await admin
+      .from('holdings')
+      .insert({
+        family_id: familyId,
+        category: 'life_insurance',
+        label: 'Frequency change probe',
+        anchor_due_date: '2026-01-15',
+        next_due_date: '2028-01-15',
+        due_frequency: 'annual',
+      })
+      .select()
+      .single()
+
+    const result = await updateHolding(holding!.id, familyId, {
+      memberId: null,
+      managedBy: 'self',
+      label: 'Frequency change probe',
+      institution: '',
+      principalAmount: null,
+      periodicAmount: null,
+      nextDueDate: '2028-01-15',
+      openedDueDate: '2028-01-15',
+      dueFrequency: 'one_time',
+      remindersEnabled: true,
+      category: 'life_insurance',
+      details: {},
+    })
+    expect(result.ok).toBe(true)
+
+    const { data: row } = await admin.from('holdings').select('*').eq('id', holding!.id).single()
+    expect(row?.anchor_due_date).toBe('2028-01-15')
+    expect(row?.next_due_date).toBe('2028-01-15')
+    await admin.from('holdings').delete().eq('id', holding!.id)
+  })
+
   it('re-anchors both columns through the action when the due date is edited, and writes neither when it is untouched', async () => {
     const admin = adminClient()
     const { data: holding } = await admin

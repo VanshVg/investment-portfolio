@@ -41,7 +41,7 @@ export function Pagination({
       <p className="text-[12.5px] text-ink-soft">
         Showing{' '}
         <span className="font-medium tabular-nums text-ink">
-          {first}–{last}
+          {first} to {last}
         </span>{' '}
         of <span className="font-medium tabular-nums text-ink">{total}</span>
       </p>

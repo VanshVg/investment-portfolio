@@ -9,9 +9,9 @@ Three of these answer questions the importer was blocked on — see
 
 ## People and households
 
-**More relations; date of birth, age, address.**
-`family_members` has `relation` as an enum (self/spouse/son/daughter/other) and
-no date of birth; `families` has no address, only `notes`. Age should be derived
+**More relations; date of birth, age, address.** *Built.*
+Siblings, grandparents, grandchildren and in-laws are now relations. The date of
+birth is on the member and the address on the household. Age is derived
 from the date of birth, not stored, or it is wrong within a year. Both the life
 and general sheets carry an address, and the general sheet carries a date of
 birth, so this also unblocks importing columns that currently have nowhere to go.
@@ -29,12 +29,13 @@ The renewals member filter still matches the policyholder only — see T15 in
 
 ## Life insurance
 
-**Premium paying term and policy term, separately.**
-`lifeInsuranceDetails` has one `term_years`. He distinguishes the two, which is
+**Premium paying term and policy term, separately.** *Built.*
+`lifeInsuranceDetails` had one `term_years`, which now holds the policy term;
+`premium_paying_term_years` holds the other and cannot exceed it. He distinguishes the two, which is
 exactly the ambiguity that made 517 rows of the import unreadable — and it means
 the sheet's single term column is one of the two, still to be confirmed which.
 
-**Frequency dropdown: yearly, half-yearly, quarterly, monthly, single premium.**
+**Frequency dropdown: yearly, half-yearly, quarterly, monthly, single premium.** *Built, for life and general insurance.*
 The `due_frequency` enum already holds these five. This is a UI label change, and
 it confirms single premium is a first-class choice rather than an absence.
 
@@ -47,12 +48,17 @@ This needs the member multi-select above plus a per-member amount, so the two
 items have to be built together.
 Built together: the cover type and a per-person amount table on health policies.
 
-**Remove insured asset from health.**
-`generalInsuranceDetails.insured_asset` is currently required for every
-sub-category, which is also what blocked importing the 53 health rows that have
+**Remove insured asset from health.** *Built.*
+`generalInsuranceDetails.insured_asset` was required for every sub-category and
+is now required only for vehicle and other. The old rule is also what blocked importing the 53 health rows that have
 no asset to name.
 
 ## Mutual funds
+
+*Built, except the client link:* the note may mean remove rather than add, and
+the app has no such field, so it waits for the advisor. The one-off type is
+**Lumpsum**. A SIP's invested amount is the figure entered plus an instalment for
+each SIP date since, worked out on reading (`investedToDate`), not by a job.
 
 - Rename **Next SIP** to **SIP date**.
 - **Remove current value.**
@@ -82,6 +88,9 @@ each month — see the design doc for how.
 
 ## Fixed income
 
+*Built.* Cumulative deposits compound quarterly, and the calculated amount
+cannot be typed over. Reminders follow the maturity date only, not payouts.
+
 - **Calculate the maturity amount** rather than asking for it. `maturity_amount`
   is currently entered by hand and feeds the renewals "amount due" under decision
   D4, so that decision needs revisiting.
@@ -90,6 +99,8 @@ each month — see the design doc for how.
   pays only at maturity, so it has no payout frequency to offer.
 
 ## New: demat accounts
+
+*Built.*
 
 Company name (required), family member (required), BO ID. Not one of the four
 existing categories.
@@ -103,6 +114,7 @@ that extends `holding_category` and one new section component.
 
 ## Also raised
 
-**External links to blogs and YouTube** explaining the different policy types, so
+**External links to blogs and YouTube** *(built: the Learn page, whose links the
+advisor keeps himself)* explaining the different policy types, so
 a client can read up on what they hold. Needs a decision on where these live —
 per category, per holding, or one reference page.

@@ -12,6 +12,7 @@ import {
   parseDMY,
   toISODate,
   todayInIndia,
+  type YearRange,
 } from '@/lib/domain/dates'
 import { inputClass, type ControlSize } from './styles'
 
@@ -46,6 +47,7 @@ export function DateInput({
   size = 'md',
   width = 'w-full',
   inputProps,
+  years,
 }: {
   id: string
   name?: string
@@ -58,6 +60,8 @@ export function DateInput({
   width?: string
   /** aria-invalid, aria-describedby and the like, passed to the text box. */
   inputProps?: React.InputHTMLAttributes<HTMLInputElement>
+  /** The years the calendar offers, when not the app's usual range. */
+  years?: YearRange
 }) {
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState<{ top: number; left: number; above: boolean }>()
@@ -202,8 +206,8 @@ export function DateInput({
               weekStartsOn={1}
               captionLayout="dropdown"
               // The same range the typed-date check and the server allow.
-              startMonth={new Date(EARLIEST_YEAR, 0)}
-              endMonth={new Date(Math.min(thisYear + 40, LATEST_YEAR), 11)}
+              startMonth={new Date(years?.earliest ?? EARLIEST_YEAR, 0)}
+              endMonth={new Date(years?.latest ?? Math.min(thisYear + 40, LATEST_YEAR), 11)}
               autoFocus
               footer={
                 <div className="mt-2 flex justify-end border-t border-line pt-2">

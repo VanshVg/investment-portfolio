@@ -8,6 +8,8 @@ import { FamilyList } from './_components/FamilyList'
 import { FamilySearch } from './_components/FamilySearch'
 import { createFamily, deleteFamily } from './actions'
 
+export const metadata = { title: 'Families' }
+
 const PAGE_SIZE = 50
 
 export default async function FamiliesPage({
