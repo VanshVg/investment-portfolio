@@ -6,7 +6,26 @@ import { MoneyInput } from '@/components/ledger/MoneyInput'
 import { FIELD_LABEL } from '@/components/ui/styles'
 import type { CoveredMember } from '@/lib/queries/covered-members'
 import type { Member } from '@/lib/queries/families'
+import { todayInIndia } from '@/lib/domain/dates'
+import { formatINR } from '@/lib/domain/money'
 import { coveredMembersError } from './holding-draft'
+import { ageLabel, relationLabel } from './member-labels'
+
+/**
+ * The sum of what each person is insured for, shown under the list as it is
+ * typed and in the Coverage column once saved. Null when no one has an amount, so the
+ * column can say so: formatINR renders a missing amount as ₹0, which would
+ * claim the policy insures nobody for anything.
+ */
+export function totalCovered(covered: CoveredMember[]): number | null {
+  const amounts = covered.map((entry) => entry.amount).filter((amount): amount is number => amount !== null)
+  return amounts.length === 0 ? null : amounts.reduce((sum, amount) => sum + amount, 0)
+}
+
+function countLabel(count: number): string {
+  if (count === 0) return 'Nobody selected yet'
+  return count === 1 ? '1 person covered' : `${count} people covered`
+}
 
 /**
  * Who a health policy covers, and for how much each.
@@ -47,6 +66,9 @@ export function CoveredMembers({
   // is one the advisor never sees at all.
   if (hidden && error === undefined) return null
 
+  const ownSums = coverType === 'multi_individual'
+  const total = totalCovered(value)
+  const today = todayInIndia()
   const covered = new Map(value.map((entry) => [entry.memberId, entry]))
   // The same rule MemberSelect applies to the policyholder: someone who has
   // left the family but is already covered stays on the policy and stays
@@ -74,36 +96,70 @@ export function CoveredMembers({
       {!hidden && (
         <fieldset aria-describedby={error ? `${id}-error` : undefined}>
           <legend className={FIELD_LABEL}>Covered members</legend>
-          <ul className="mt-1 flex flex-wrap items-end gap-x-6 gap-y-1">
-            {offerable.map((member) => {
-              const entry = covered.get(member.id)
-              const name = memberName(members, member.id)
-              const boxId = `${id}-${member.id}`
-              return (
-                <li key={member.id} className="flex items-end gap-2.5">
-                  <label htmlFor={boxId} className="flex h-9 items-center gap-2 text-[13px] text-ink">
-                    <input
-                      id={boxId}
-                      type="checkbox"
-                      checked={entry !== undefined}
-                      onChange={(event) => toggle(member.id, event.target.checked)}
-                      className="h-4 w-4"
-                    />
-                    {name}
-                  </label>
-                  {entry !== undefined && coverType === 'multi_individual' && (
-                    <MoneyInput
-                      id={`${boxId}-amount`}
-                      label={`Sum insured for ${name}`}
-                      value={entry.amount}
-                      onChange={(amount) => setAmount(member.id, amount)}
-                      className="w-36"
-                    />
-                  )}
-                </li>
-              )
-            })}
-          </ul>
+          <div className="mt-1 max-w-xl overflow-hidden rounded-md border border-line-strong bg-white">
+            {ownSums && (
+              <div
+                aria-hidden
+                className={`flex justify-between border-b border-line bg-paper/60 px-3 py-2 ${FIELD_LABEL}`}
+              >
+                <span>Name</span>
+                <span className="w-32 sm:w-40">Sum insured</span>
+              </div>
+            )}
+            <ul>
+              {offerable.map((member) => {
+                const entry = covered.get(member.id)
+                const name = memberName(members, member.id)
+                const boxId = `${id}-${member.id}`
+                return (
+                  // One height ticked or not, so the rows below never jump.
+                  <li
+                    key={member.id}
+                    className="flex min-h-[52px] items-center gap-3 border-b border-line px-3 py-1.5 last:border-0"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <label
+                        htmlFor={boxId}
+                        className="flex cursor-pointer items-center gap-2.5 text-[13px] font-medium text-ink"
+                      >
+                        <input
+                          id={boxId}
+                          type="checkbox"
+                          checked={entry !== undefined}
+                          onChange={(event) => toggle(member.id, event.target.checked)}
+                          aria-describedby={`${boxId}-about`}
+                          className="h-4 w-4 shrink-0"
+                        />
+                        {name}
+                      </label>
+                      <p id={`${boxId}-about`} className="pl-[26px] text-[12px] text-ink-soft">
+                        {relationLabel(member.relation)}
+                        {member.dateOfBirth && ` · ${ageLabel(member.dateOfBirth, today)}`}
+                      </p>
+                    </div>
+                    {entry !== undefined && ownSums && (
+                      <MoneyInput
+                        id={`${boxId}-amount`}
+                        label={`Sum insured for ${name}`}
+                        labelHidden
+                        value={entry.amount}
+                        onChange={(amount) => setAmount(member.id, amount)}
+                        className="w-32 shrink-0 sm:w-40"
+                      />
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="flex items-center justify-between gap-3 border-t border-line bg-paper/60 px-3 py-2 text-[12.5px] text-ink-soft">
+              <span>{countLabel(value.length)}</span>
+              {ownSums && total !== null && (
+                <span>
+                  Total <span className="font-mono font-medium text-ink">{formatINR(total)}</span>
+                </span>
+              )}
+            </div>
+          </div>
         </fieldset>
       )}
       <FieldError id={id} message={error} />

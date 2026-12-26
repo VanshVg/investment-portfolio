@@ -27,7 +27,7 @@ import {
   PremiumFrequencySelect,
   RemindersToggle,
 } from './holding-fields'
-import { CoveredMembers } from './CoveredMembers'
+import { CoveredMembers, totalCovered } from './CoveredMembers'
 import { CoveredTable } from './CoveredTable'
 
 /** How many people a health policy covers, and whether each has their own sum. */
@@ -44,17 +44,6 @@ const COVER_TYPES: { value: string; label: string }[] = [
  */
 function coverTypeOf(draft: HoldingDraft): string {
   return detail(draft, 'cover_type') || 'individual'
-}
-
-/**
- * What the Coverage column shows for several people on their own sums: the
- * sum of what each is insured for. Null when no one has an amount, so the
- * column can say so: formatINR renders a missing amount as ₹0, which would
- * claim the policy insures nobody for anything.
- */
-function totalCovered(covered: Holding['coveredMembers']): number | null {
-  const amounts = covered.map((entry) => entry.amount).filter((amount): amount is number => amount !== null)
-  return amounts.length === 0 ? null : amounts.reduce((sum, amount) => sum + amount, 0)
 }
 
 /** Only health cover is written on several people at once. */

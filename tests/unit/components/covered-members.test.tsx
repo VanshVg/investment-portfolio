@@ -127,6 +127,42 @@ describe('CoveredMembers', () => {
     expect(screen.getByLabelText('Sum insured for Rahul')).toBeInTheDocument()
   })
 
+  it('heads the amounts once instead of repeating a label over every box', () => {
+    renderSection()
+    openNewPolicy()
+    chooseCoverType('multi_individual')
+    fireEvent.click(screen.getByLabelText('Priya'))
+    fireEvent.click(screen.getByLabelText('Rahul'))
+
+    const group = screen.getByRole('group', { name: 'Covered members' })
+    expect(within(group).getAllByText('Sum insured')).toHaveLength(1)
+    // Still there for a screen reader, which cannot see the column heading.
+    expect(within(group).getByText('Sum insured for Priya')).toHaveClass('sr-only')
+    expect(within(group).getAllByText('Self')).toHaveLength(2)
+  })
+
+  it('counts the people ticked and totals their sums while they are typed', () => {
+    renderSection()
+    openNewPolicy()
+    chooseCoverType('multi_individual')
+    const group = screen.getByRole('group', { name: 'Covered members' })
+    expect(group).toHaveTextContent('Nobody selected yet')
+
+    fireEvent.click(screen.getByLabelText('Priya'))
+    expect(group).toHaveTextContent('1 person covered')
+    fireEvent.click(screen.getByLabelText('Rahul'))
+    fireEvent.change(screen.getByLabelText('Sum insured for Priya'), { target: { value: '500000' } })
+    fireEvent.change(screen.getByLabelText('Sum insured for Rahul'), { target: { value: '300000' } })
+    expect(group).toHaveTextContent('2 people covered')
+    expect(group).toHaveTextContent('Total ₹8,00,000')
+
+    // One shared sum has nothing to add up.
+    chooseCoverType('floater')
+    expect(group).toHaveTextContent('2 people covered')
+    expect(group).not.toHaveTextContent('Total')
+    expect(within(group).queryByText('Sum insured')).not.toBeInTheDocument()
+  })
+
   it('hides the amounts under floater but keeps them on switching back', () => {
     renderSection()
     openNewPolicy()
