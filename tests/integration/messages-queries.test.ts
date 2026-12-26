@@ -185,9 +185,8 @@ describe('Messages page paging', () => {
   })
 
   it('serves the last page for a page past the end', async () => {
-    const { total } = await listReplies(client, { page: 1, pageSize: 1000 })
     const result = await listReplies(client, { page: 100_000, pageSize: 2 })
-    expect(result.page).toBe(Math.max(1, Math.ceil(total / 2)))
+    expect(result.page).toBe(Math.max(1, Math.ceil(result.total / 2)))
     expect(result.rows.length).toBeGreaterThan(0)
   })
 })

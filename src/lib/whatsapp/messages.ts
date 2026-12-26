@@ -68,7 +68,7 @@ export function advisorSummaryParams(input: {
   )
   const named = sorted
     .slice(0, SUMMARY_ITEMS)
-    .map((item) => `${item.familyName} – ${item.holdingLabel} (${formatDMY(item.dueDate)})`)
+    .map((item) => `${item.familyName}: ${item.holdingLabel} (${formatDMY(item.dueDate)})`)
   const rest = sorted.length - named.length
   const list = named.join('; ') + (rest > 0 ? ` and ${rest} more` : '')
 

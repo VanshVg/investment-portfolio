@@ -63,8 +63,11 @@ longer be served from the app at all, because the app no longer destroys data.
 
 ## D4. What should `amount_due` show for a fixed-income maturity? — decided
 
-**Decision:** an optional **Maturity amount** on fixed income; the renewals
-"Amount due" shows it, falling back to the amount invested. The rule lives in
+**Decision:** the renewals "Amount due" shows the maturity amount calculated
+from the deposit's terms, which the form shows but does not let anyone edit. A
+row missing the terms falls back to a figure typed before that, then to the
+amount invested. Every cumulative holding is compounded quarterly; a bond that
+compounds yearly will read slightly high. The rule lives in
 `src/lib/reminders/amount-due.ts` (`amountDueFor`), used by generation and by
 the refresh of untouched future instances.
 
@@ -148,9 +151,16 @@ insert that could hit one of them goes through
 Postgres instead of raising it. The mapping is still dead code, now
 deliberately rather than by absence.
 
+**Amended 2026-11-03:** the health cover-members migration added two unique
+constraints beyond the primary keys — `(family_id, id)` on both `holdings` and
+`family_members`, as composite foreign-key targets — plus `(holding_id,
+member_id)` on the new `holding_covered_members`, which a plain insert can
+raise `23505` against, so the mapping is reachable rather than dead for exactly
+the importer case this entry's trigger already names.
+
 **Trigger:** a future writer — most plausibly the Excel importer — that does a
-plain insert against `due_instances` or `reminder_log` instead of an
-`ignoreDuplicates` upsert.
+plain insert against `due_instances`, `reminder_log` or
+`holding_covered_members` instead of an `ignoreDuplicates` upsert.
 
 ## T6. The consent-without-mobile hole reopens if the importer bypasses validation
 
@@ -201,6 +211,13 @@ bulk writer likely to get this wrong — a spreadsheet row matched to the wrong 
 by name or a stale id would silently create this mismatch, and nothing would flag it.
 The importer must validate `member_id` against `family_id` explicitly; this cannot be
 left to a database constraint that does not exist.
+
+**Amended 2026-11-03:** it now can be — the health cover-members migration added
+the unique `family_members (family_id, id)` key a composite foreign key needs,
+and `holding_covered_members` already enforces same-family that way, so this is
+a two-line migration: drop `holdings`' single-column FK on `member_id` and add
+`(family_id, member_id) → family_members (family_id, id)` in its place (MATCH
+SIMPLE, so a null `member_id` still passes).
 
 ## T9. An edit form opened before a renewal and saved after it undoes the renewal — resolved
 
@@ -284,3 +301,58 @@ today is a manual hard delete in the database. `consent_events` and
 of the system. With no deleted-items screen in the app, the likely shape is a
 scripted, reviewed hard delete run by whoever operates the database, covering
 the tables above.
+
+## T15. The renewals member filter matches the policyholder only, not people a policy covers
+
+A health policy can now name several covered members (`holding_covered_members`). The
+original design widened the renewals page's member filter to match them too, so
+filtering by a person would find every policy that covers them, not only the
+ones held in their name. That was cut from the build. Today, filtering renewals
+by a member matches policies where that person is the member (the policyholder)
+and nothing else.
+
+**Why it was cut:** it cannot be written as one `due_instances` query.
+PostgREST's `.or()` works on the top-level table only, and a filter on an
+embedded resource is an inner join, which makes it an AND, not an OR — so
+"policyholder OR covered" has no expression in the single query `listRenewals`
+uses. Merging two queries in memory is ruled out, because `listRenewals` has to
+keep its exact count and its `(due_date, id)` ordering for the pagination to be
+correct. What is left is a database view, an RPC, or a denormalised column on
+`holdings`, and each of those needs its own RLS reasoning against `is_admin()`
+rather than inheriting the table policies.
+
+**Trigger:** the advisor reporting that a policy he expected to find under a
+family member's name did not appear. This gets more likely as multi-individual
+health policies accumulate.
+
+## T16. `formatINR(null)` shows "₹0", which reads as "no cover" when the figure is just missing — resolved
+
+**Resolved:** the holding tables use `Amount` (`src/components/ledger/Missing.tsx`),
+which shows "Not added" for a null amount. `formatINR` itself is unchanged.
+
+`formatINR` in `src/lib/domain/money.ts` is `RUPEES.format(Math.round(value ?? 0))`,
+so a null amount renders as "₹0", not a dash. All four holding sections call it
+bare for their coverage and premium columns:
+
+- `src/app/(app)/families/[familyId]/_components/LifeInsuranceSection.tsx:59-60`
+- `src/app/(app)/families/[familyId]/_components/GeneralInsuranceSection.tsx:154`
+- `src/app/(app)/families/[familyId]/_components/MutualFundSection.tsx:61-62`
+- `src/app/(app)/families/[familyId]/_components/FixedIncomeSection.tsx:82`
+
+A policy with no amount recorded therefore displays "₹0", which asserts the
+policy has no cover rather than that the figure is unknown. This predates the
+health-cover work and was left alone there.
+
+**Why it matters now:** in the advisor's own sample Excel export, 632 of 1,434
+life insurance rows (44 per cent) have a blank sum assured. An import today
+would render nearly half his life book as ₹0 cover.
+
+**Fix shape:** either a null-aware formatter used by the display layer, or an
+explicit null branch at each of the four call sites. The health-cover work took
+the second approach for its own new total (the multi-individual case in
+`GeneralInsuranceSection.tsx`) and deliberately left `money.ts` alone, because
+the other three sections depend on today's behaviour and changing it under them
+was out of scope.
+
+**Trigger:** the Excel importer landing any holdings with blank amounts, which
+the sample export guarantees it will.

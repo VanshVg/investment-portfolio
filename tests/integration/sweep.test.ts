@@ -463,6 +463,101 @@ describe('runReminderSweep', () => {
     expect(rows.every((r) => r.days_before === 0)).toBe(true)
   })
 
+  describe('covered people on a health policy', () => {
+    // A covered person is recorded for the advisor's picture of the family,
+    // never as someone to contact. Routing takes the policyholder alone, so
+    // these pin that no covered person can become a recipient.
+    const DAY = '2026-08-01'
+    const DUE_DATE = '2026-08-31' // 30 days out: exactly the 30-day window fires
+    const POLICYHOLDER_MOBILE = '+919876500021'
+    const COVERED_MOBILES = ['+919876500022', '+919876500023']
+    const UNCONSENTED_MOBILE = '+919876500024'
+
+    async function healthPolicy(label: string, policyholderId: string | null, familyId: string) {
+      const { data, error } = await admin
+        .from('holdings')
+        .insert({
+          family_id: familyId,
+          member_id: policyholderId,
+          category: 'general_insurance',
+          managed_by: 'self',
+          label,
+          reminders_enabled: true,
+        })
+        .select()
+        .single()
+      if (error) throw new Error(error.message)
+      return data!.id as string
+    }
+
+    async function cover(holdingId: string, familyId: string, memberIds: string[]) {
+      const { error } = await admin.from('holding_covered_members').insert(
+        memberIds.map((member_id, position) => ({
+          holding_id: holdingId,
+          family_id: familyId,
+          member_id,
+          amount: 500_000,
+          position,
+        })),
+      )
+      if (error) throw new Error(error.message)
+    }
+
+    // What this test does NOT catch, and why its two siblings matter: the
+    // sweep upserts into `reminder_log`, which is unique on
+    // `(due_instance_id, days_before, recipient_type)` with ignoreDuplicates.
+    // A regression that merely *appended* the covered people's mobiles as
+    // further `client` rows would be deduped away by that constraint, so the
+    // length assertion below would still read 2. The shapes that would
+    // actually fail are a covered person arriving where there is no
+    // policyholder to be deduped against (the next test), and one arriving as
+    // the policyholder's replacement (the soft-delete test in
+    // soft-delete.test.ts, which asserts the mobile, not just the count).
+    // Anyone editing these three should keep that division intact.
+    it('queues the advisor and the policyholder only, never a covered person', async () => {
+      const family = await insertFamily('Sweep fixture — covered people', advisorId)
+      const policyholder = await insertMember(family, 'Policyholder', POLICYHOLDER_MOBILE, true)
+      const spouse = await insertMember(family, 'Covered spouse', COVERED_MOBILES[0], true)
+      const child = await insertMember(family, 'Covered child', COVERED_MOBILES[1], true)
+      const unconsented = await insertMember(family, 'Covered, no consent', UNCONSENTED_MOBILE, false)
+      const holdingId = await healthPolicy('Family floater', policyholder, family)
+      await cover(holdingId, family, [spouse, child, unconsented])
+      const dueInstanceId = await insertDueInstance(holdingId, DUE_DATE)
+
+      await runReminderSweep(admin, DAY)
+
+      const rows = await logRowsFor(dueInstanceId)
+      expect(rows).toHaveLength(2)
+      expect(rows.map((r) => r.recipient_type).sort()).toEqual(['advisor', 'client'])
+      expect(rows.find((r) => r.recipient_type === 'advisor')?.recipient_mobile).toBe(
+        ADVISOR_MOBILE,
+      )
+      expect(rows.find((r) => r.recipient_type === 'client')?.recipient_mobile).toBe(
+        POLICYHOLDER_MOBILE,
+      )
+      const mobiles = rows.map((r) => r.recipient_mobile)
+      for (const covered of [...COVERED_MOBILES, UNCONSENTED_MOBILE]) {
+        expect(mobiles).not.toContain(covered)
+      }
+    })
+
+    it('queues advisor-only for a health policy with covered people and no policyholder', async () => {
+      const family = await insertFamily('Sweep fixture — covered, no policyholder', advisorId)
+      const spouse = await insertMember(family, 'Covered spouse', COVERED_MOBILES[0], true)
+      const child = await insertMember(family, 'Covered child', COVERED_MOBILES[1], true)
+      const holdingId = await healthPolicy('Floater, no policyholder', null, family)
+      await cover(holdingId, family, [spouse, child])
+      const dueInstanceId = await insertDueInstance(holdingId, DUE_DATE)
+
+      await runReminderSweep(admin, DAY)
+
+      const rows = await logRowsFor(dueInstanceId)
+      expect(rows).toHaveLength(1)
+      expect(rows[0]?.recipient_type).toBe('advisor')
+      expect(rows[0]?.recipient_mobile).toBe(ADVISOR_MOBILE)
+    })
+  })
+
   describe('instances that are settled or not real due dates', () => {
     // Its own day and due date, 20 days apart, so exactly the 30-day window
     // has fired for every fixture below and each one's outcome depends only

@@ -1,9 +1,11 @@
 'use client'
 
 import { Fragment, useEffect, useRef, useState, useTransition } from 'react'
+import { withoutSettled } from '@/lib/actions/field-errors'
 import type { ActionResult } from '@/lib/actions/result'
 import {
   buttonClass,
+  EMPTY_LIST,
   FULL_ROW,
   PAGE_LEAD,
   PAGE_TITLE,
@@ -14,6 +16,7 @@ import {
   TABLE_WRAP,
   TH,
 } from '@/components/ui/styles'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ConfirmDelete } from './ConfirmDelete'
 
 /**
@@ -71,6 +74,8 @@ export interface EditableSectionProps<T, D> {
   rowKey: (row: T) => string
   rowLabel: (row: T) => string
   renderRead: (row: T) => React.ReactNode
+  /** Shown across the full width under a row; null for a row with nothing more to say. */
+  renderBelow?: (row: T) => React.ReactNode
   renderEdit: (
     draft: D,
     set: (patch: Partial<D>) => void,
@@ -115,6 +120,7 @@ export function EditableSection<T, D>({
   rowKey,
   rowLabel,
   renderRead,
+  renderBelow,
   renderEdit,
   renderDetails,
   toDraft,
@@ -133,6 +139,8 @@ export function EditableSection<T, D>({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<T | null>(null)
+  // What to open once the advisor agrees to lose the changes; idle just closes.
+  const [discardingFor, setDiscardingFor] = useState<Mode<T> | null>(null)
   const [pending, startTransition] = useTransition()
   const editorRef = useRef<HTMLTableRowElement>(null)
 
@@ -162,21 +170,26 @@ export function EditableSection<T, D>({
     setFormError(null)
   }
 
+  function proceed(next: Mode<T>) {
+    if (next.kind === 'idle') close()
+    else open(next)
+  }
+
   function cancel() {
-    if (dirty && !window.confirm('Discard the changes to this row?')) return
-    close()
+    request({ kind: 'idle' })
   }
 
   // Every entry point that would replace the open draft — Cancel, Escape,
   // switching to a different row's Edit, or starting a new row — must go
   // through the same guard. Without it, the dirty check only protected the
   // one path that happened to call it.
-  function requestOpen(next: Mode<T>) {
-    if (dirty && !window.confirm('Discard the changes to this row?')) return
-    open(next)
+  function request(next: Mode<T>) {
+    if (dirty) setDiscardingFor(next)
+    else proceed(next)
   }
 
   function set(patch: Partial<D>) {
+    setErrors((current) => (draft === null ? current : withoutSettled(current, draft as object, patch)))
     setDraft((current) => (current === null ? current : { ...current, ...patch }))
   }
 
@@ -318,7 +331,7 @@ export function EditableSection<T, D>({
         </div>
         <button
           type="button"
-          onClick={() => requestOpen({ kind: 'new' })}
+          onClick={() => request({ kind: 'new' })}
           className={headingLevel === 1 ? buttonClass('primary', 'md') : buttonClass('secondary', 'sm')}
         >
           + {addLabel}
@@ -329,37 +342,37 @@ export function EditableSection<T, D>({
 
       <div className={`mt-3 ${TABLE_WRAP}`}>
         <table className={TABLE}>
-          <thead>
-            <tr className={TABLE_HEAD_ROW}>
-              {columns.map((column) => (
-                // Headers never wrap. A two-line header pushes the whole row
-                // taller and puts the column's name further from its data than
-                // the data of the column beside it.
-                <th
-                  key={column.key}
-                  style={{ width: column.width }}
-                  className={`${TH} ${column.align === 'right' ? 'text-right' : ''}`}
-                >
-                  {column.label}
+          {(rows.length > 0 || editing) && (
+            <thead>
+              <tr className={TABLE_HEAD_ROW}>
+                {columns.map((column) => (
+                  // Headers never wrap. A two-line header pushes the whole row
+                  // taller and puts the column's name further from its data than
+                  // the data of the column beside it.
+                  <th
+                    key={column.key}
+                    style={{ width: column.width }}
+                    className={`${TH} ${column.align === 'right' ? 'text-right' : ''} ${column.width ? '' : 'min-w-[11rem]'}`}
+                  >
+                    {column.label}
+                  </th>
+                ))}
+                {/* Snug like any other bounded column, or it competes with the
+                    free-text column for the leftover and the slack lands in two
+                    places instead of one. */}
+                <th style={{ width: SNUG }} className={TH}>
+                  <span className="sr-only">Actions</span>
                 </th>
-              ))}
-              {/* Snug like any other bounded column, or it competes with the
-                  free-text column for the leftover and the slack lands in two
-                  places instead of one. */}
-              <th style={{ width: SNUG }} className={TH}>
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
+              </tr>
+            </thead>
+          )}
           <tbody>
             {mode.kind === 'new' && editorRow()}
 
             {rows.length === 0 && !editing && (
               <tr>
                 <td colSpan={colSpan} className="p-0">
-                  <p className={`${FULL_ROW} px-3 py-8 text-center text-ink-soft`}>
-                    {emptyMessage}
-                  </p>
+                  <p className={EMPTY_LIST}>{emptyMessage}</p>
                 </td>
               </tr>
             )}
@@ -368,10 +381,13 @@ export function EditableSection<T, D>({
               const id = rowKey(row)
               if (id === editingId) return <Fragment key={id}>{editorRow()}</Fragment>
               const label = rowLabel(row)
+              const below = renderBelow?.(row)
 
               return (
                 <Fragment key={id}>
-                  <tr className="border-b border-line last:border-0 hover:bg-paper/40">
+                  <tr
+                    className={below ? '' : 'border-b border-line last:border-0 hover:bg-paper/40'}
+                  >
                     {renderRead(row)}
                     {/* Both buttons read as plain verbs on screen and carry the
                         row's name only in their accessible name. The name has to
@@ -387,7 +403,7 @@ export function EditableSection<T, D>({
                         <button
                           type="button"
                           aria-label={`Edit ${label}`}
-                          onClick={() => requestOpen({ kind: 'edit', row })}
+                          onClick={() => request({ kind: 'edit', row })}
                           className={buttonClass('quiet', 'xs')}
                         >
                           Edit
@@ -411,6 +427,13 @@ export function EditableSection<T, D>({
                       )}
                     </td>
                   </tr>
+                  {below && (
+                    <tr className="border-b border-line last:border-0">
+                      <td colSpan={colSpan} className="p-0">
+                        <div className={`${FULL_ROW} px-3 pb-3`}>{below}</div>
+                      </td>
+                    </tr>
+                  )}
                   {/* The confirmation opens under the row it would delete,
                       not below the whole table, so there is no doubt which
                       record it is about. */}
@@ -438,6 +461,21 @@ export function EditableSection<T, D>({
           </tbody>
         </table>
       </div>
+
+      {discardingFor && (
+        <ConfirmDialog
+          title="Discard your changes?"
+          body="What you have typed here has not been saved."
+          confirmLabel="Discard changes"
+          cancelLabel="Keep editing"
+          danger
+          onCancel={() => setDiscardingFor(null)}
+          onConfirm={() => {
+            setDiscardingFor(null)
+            proceed(discardingFor)
+          }}
+        />
+      )}
     </section>
   )
 }

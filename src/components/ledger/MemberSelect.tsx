@@ -27,6 +27,8 @@ export function MemberSelect({
   value,
   onChange,
   error,
+  hint,
+  required,
   className,
 }: {
   id: string
@@ -35,18 +37,23 @@ export function MemberSelect({
   value: string | null
   onChange: (value: string | null) => void
   error?: string
+  /** What this one person is to the record — who is reminded, who owns it. */
+  hint?: string
+  /** The record belongs to one person, so "Whole family" is not an answer. */
+  required?: boolean
   className?: string
 }) {
   return (
-    <Field id={id} label={label} error={error} className={className}>
+    <Field id={id} label={label} error={error} hint={hint} required={required} className={className}>
       <select
         id={id}
         value={value ?? ''}
         onChange={(event) => onChange(event.target.value || null)}
         className={inputClass()}
+        aria-required={required || undefined}
         {...fieldErrorProps(id, error)}
       >
-        <option value="">Whole family</option>
+        <option value="">{required ? 'Choose a member' : 'Whole family'}</option>
         {/* Current members, plus the one already on this holding if they have
             been removed — otherwise the select would silently show "Whole
             family" for them and the next save would change the attribution. */}

@@ -215,7 +215,7 @@ async function failStuckRows(client: Client, familyIds: string[] | undefined, no
     .from('reminder_log')
     .update({
       status: 'failed',
-      error: 'Interrupted while sending — not resent, to avoid sending it twice.',
+      error: 'Interrupted while sending. Not resent, to avoid sending it twice.',
     })
     .in('id', ids)
     .eq('status', 'sending')

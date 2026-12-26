@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { optionalIndianMobile } from './contact'
-import { MAX_LENGTH, requiredText } from './fields'
+import { MAX_LENGTH, optionalBirthDate, requiredText } from './fields'
 
 export const memberRelations = [
   'self',
@@ -9,6 +9,18 @@ export const memberRelations = [
   'daughter',
   'father',
   'mother',
+  'brother',
+  'sister',
+  'grandfather',
+  'grandmother',
+  'grandson',
+  'granddaughter',
+  'father_in_law',
+  'mother_in_law',
+  'brother_in_law',
+  'sister_in_law',
+  'son_in_law',
+  'daughter_in_law',
   'other',
 ] as const
 
@@ -21,6 +33,8 @@ export const memberInput = z
   .object({
     name: requiredText('Name', MAX_LENGTH.name),
     relation: z.enum(memberRelations, { error: 'Choose a relation.' }),
+    // Absent leaves the stored date alone; blank clears it.
+    dateOfBirth: optionalBirthDate.optional(),
     mobile: optionalIndianMobile,
     whatsappConsent: z.boolean(),
   })

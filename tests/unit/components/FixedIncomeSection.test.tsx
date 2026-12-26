@@ -21,6 +21,7 @@ const holdings = [
     dueFrequency: 'one_time' as const,
     remindersEnabled: true,
     details: { asset_type: 'Fixed deposit', interest_rate: 7.1 },
+    coveredMembers: [],
   },
 ]
 
@@ -44,12 +45,6 @@ describe('FixedIncomeSection', () => {
   it('shows the maturity date in Indian format', () => {
     renderSection()
     expect(screen.getByText('01-11-2026')).toBeInTheDocument()
-  })
-
-  it('defaults a new holding to a one-time maturity rather than a recurring due date', () => {
-    renderSection()
-    fireEvent.click(screen.getByRole('button', { name: '+ Add holding' }))
-    expect(screen.getByLabelText('Frequency')).toHaveValue('one_time')
   })
 
   it('writes maturity to the due date column and never to details', async () => {
@@ -104,5 +99,106 @@ describe('FixedIncomeSection', () => {
     await waitFor(() => expect(screen.getByText('Remarks are too long.')).toBeInTheDocument())
     expect(screen.getByLabelText('Description')).toHaveValue('HDFC FD')
     expect(screen.getByLabelText('Remarks')).toHaveValue('Joint holding')
+  })
+
+  const deposit = {
+    ...holdings[0],
+    principalAmount: 100000,
+    anchorDueDate: '2031-01-15',
+    nextDueDate: '2031-01-15',
+    details: { asset_type: 'FD', interest_rate: 7, start_date: '2026-01-15', payout_type: 'cumulative' },
+  }
+  const editing = (row: Record<string, unknown>, updateHolding: (...args: unknown[]) => ReturnType<typeof ok> = ok) => {
+    renderSection({ holdings: [row], updateHolding })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit SBI 5-year FD' }))
+  }
+  const saved = async (updateHolding: ReturnType<typeof vi.fn>) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updateHolding).toHaveBeenCalled())
+    return (updateHolding.mock.calls[0] as unknown[])[2] as { dueFrequency: string; details: Record<string, unknown> }
+  }
+
+  it('lists the calculated maturity amount', () => {
+    renderSection({ holdings: [deposit] })
+    expect(screen.getByText('₹1,41,478')).toBeInTheDocument()
+  })
+
+  it('fills in the calculated maturity amount, read-only, and does not store it', async () => {
+    const updateHolding = vi.fn(ok)
+    editing(deposit, updateHolding)
+    expect(screen.getByLabelText('Maturity amount')).toHaveValue(141478)
+    expect(screen.getByLabelText('Maturity amount')).toHaveAttribute('readonly')
+    expect((await saved(updateHolding)).details).not.toHaveProperty('maturity_amount')
+  })
+
+  it('follows the interest rate on a cumulative deposit', () => {
+    editing(deposit)
+    fireEvent.change(screen.getByLabelText('Interest rate (%)'), { target: { value: '8' } })
+    expect(screen.getByLabelText('Maturity amount')).toHaveValue(148595)
+  })
+
+  it('says why the rate does not move the maturity amount when interest is paid out', () => {
+    editing({ ...deposit, details: { ...deposit.details, payout_type: 'payout' } })
+    expect(screen.getByText('₹1,750 each time')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Interest rate (%)'), { target: { value: '8' } })
+    expect(screen.getByLabelText('Maturity amount')).toHaveValue(100000)
+    expect(screen.getByText('₹2,000 each time')).toBeInTheDocument()
+    expect(screen.getByText(/interest is paid out along the way/i)).toBeInTheDocument()
+  })
+
+  it('replaces a figure typed before with the calculated one', async () => {
+    const updateHolding = vi.fn(ok)
+    editing({ ...deposit, details: { ...deposit.details, maturity_amount: 141500 } }, updateHolding)
+    expect(screen.getByLabelText('Maturity amount')).toHaveValue(141478)
+    expect((await saved(updateHolding)).details).not.toHaveProperty('maturity_amount')
+  })
+
+  it('keeps a figure typed before while the terms to calculate one are missing', async () => {
+    const updateHolding = vi.fn(ok)
+    editing({ ...deposit, details: { asset_type: 'FD', maturity_amount: 141500 } }, updateHolding)
+    expect(screen.getByLabelText('Maturity amount')).toHaveValue(141500)
+    expect((await saved(updateHolding)).details.maturity_amount).toBe(141500)
+  })
+
+  it('asks how often interest is paid only when it is paid out', async () => {
+    const updateHolding = vi.fn(ok)
+    editing(deposit, updateHolding)
+    expect(screen.queryByLabelText('Payout frequency')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Payout type'), { target: { value: 'payout' } })
+    const frequency = screen.getByLabelText('Payout frequency') as HTMLSelectElement
+    expect(Array.from(frequency.options, (option) => option.text)).toEqual([
+      'Monthly',
+      'Quarterly',
+      'Half-yearly',
+      'Yearly',
+    ])
+    expect(frequency).toHaveValue('quarterly')
+    expect(screen.getByText('₹1,750 each time')).toBeInTheDocument()
+
+    const input = await saved(updateHolding)
+    expect(input.details).toMatchObject({ payout_type: 'payout', payout_frequency: 'quarterly' })
+    // Reminders follow the maturity date alone, never the interest payouts.
+    expect(input.dueFrequency).toBe('one_time')
+  })
+
+  it('drops the payout frequency from a deposit that becomes cumulative', async () => {
+    const updateHolding = vi.fn(ok)
+    editing({ ...deposit, details: { ...deposit.details, payout_type: 'payout', payout_frequency: 'monthly' } }, updateHolding)
+    fireEvent.change(screen.getByLabelText('Payout type'), { target: { value: 'cumulative' } })
+    expect((await saved(updateHolding)).details).not.toHaveProperty('payout_frequency')
+  })
+
+  it.each([
+    ['Quarterly', 'payout', 'quarterly'],
+    ['half-yearly', 'payout', 'half_yearly'],
+    ['Cumulative', 'cumulative', undefined],
+    ['as agreed', undefined, undefined],
+  ])('reads the payout frequency once typed as %s', async (typed, type, frequency) => {
+    const updateHolding = vi.fn(ok)
+    editing({ ...holdings[0], details: { asset_type: 'NCD', payout_frequency: typed } }, updateHolding)
+    const { details } = await saved(updateHolding)
+    expect(details.payout_type).toBe(type)
+    expect(details.payout_frequency).toBe(frequency)
   })
 })

@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from 'react'
 import type { Family } from '@/lib/queries/families'
+import { Missing } from '@/components/ledger/Missing'
+import { withoutSettled } from '@/lib/actions/field-errors'
 import type { ActionResult } from '@/lib/actions/result'
 import { NumberField, TextField } from '@/components/ledger/Field'
 import { buttonClass, CARD, FIELD_LABEL, SECTION_TITLE } from '@/components/ui/styles'
@@ -11,6 +13,7 @@ type Draft = {
   headName: string
   headMobile: string
   notes: string
+  address: string
   goalHorizonYears: number
   assumedCagr: number
 }
@@ -21,6 +24,7 @@ function toDraft(family: Family): Draft {
     headName: family.headName ?? '',
     headMobile: family.headMobile ?? '',
     notes: family.notes ?? '',
+    address: family.address ?? '',
     goalHorizonYears: family.goalHorizonYears,
     assumedCagr: family.assumedCagr,
   }
@@ -51,6 +55,7 @@ export function FamilyHeader({
   const [pending, startTransition] = useTransition()
 
   function set(patch: Partial<Draft>) {
+    setErrors((current) => withoutSettled(current, draft, patch))
     setDraft((current) => ({ ...current, ...patch }))
   }
 
@@ -85,12 +90,14 @@ export function FamilyHeader({
     })
   }
 
-  const facts: { label: string; value: React.ReactNode; mono?: boolean }[] = [
-    { label: 'Head of family', value: family.headName || '—' },
-    { label: 'Mobile', value: family.headMobile || '—', mono: true },
+  const facts: { label: string; value: React.ReactNode; mono?: boolean; wide?: boolean }[] = [
+    { label: 'Head of family', value: family.headName || <Missing /> },
+    { label: 'Mobile', value: family.headMobile || <Missing />, mono: true },
     { label: 'Goal horizon', value: `${family.goalHorizonYears} years` },
     { label: 'Assumed CAGR', value: `${family.assumedCagr}%` },
-    { label: 'Notes', value: family.notes || '—' },
+    // Two columns and free to wrap: half an address, or half a note, is no use.
+    { label: 'Address', value: family.address || <Missing />, wide: true },
+    { label: 'Notes', value: family.notes || <Missing>None</Missing>, wide: true },
   ]
 
   return (
@@ -114,11 +121,11 @@ export function FamilyHeader({
       </div>
 
       {!editing ? (
-        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-5">
+        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
           {facts.map((fact) => (
-            <div key={fact.label} className="min-w-0">
+            <div key={fact.label} className={`min-w-0 ${fact.wide ? 'col-span-2' : ''}`}>
               <dt className={FIELD_LABEL}>{fact.label}</dt>
-              <dd className={`mt-1 truncate text-[13px] text-ink ${fact.mono ? 'font-mono' : ''}`}>
+              <dd className={`mt-1 text-[13px] text-ink ${fact.wide ? 'break-words' : 'truncate'} ${fact.mono ? 'font-mono' : ''}`}>
                 {fact.value}
               </dd>
             </div>
@@ -176,6 +183,14 @@ export function FamilyHeader({
               value={draft.assumedCagr}
               onChange={(value) => set({ assumedCagr: value ?? 0 })}
               error={errors.assumedCagr}
+            />
+            <TextField
+              id="address"
+              label="Address"
+              value={draft.address}
+              onChange={(address) => set({ address })}
+              error={errors.address}
+              className="sm:col-span-2"
             />
             <TextField
               id="notes"

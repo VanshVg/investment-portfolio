@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { adminClient, ensureUser, signedInClient } from '../helpers/db'
+import { listCoveredMembers } from '@/lib/queries/covered-members'
 import {
   getFamily,
   listFamilies,
@@ -237,5 +238,120 @@ describe('listFamiliesPage', () => {
       listFamilies(client, { search: PREFIX }),
     ])
     expect(paged.rows).toEqual(full.families)
+  })
+})
+
+describe('covered members on holdings', () => {
+  let coverClient: SupabaseClient<Database>
+  let familyA: string
+  let familyB: string
+  let healthId: string
+  let bareId: string
+  let otherFamilyHoldingId: string
+  let members: Record<string, string> = {}
+
+  beforeAll(async () => {
+    const user = await ensureUser(EMAIL, PASSWORD, 'admin')
+    coverClient = (await signedInClient(EMAIL, PASSWORD)) as SupabaseClient<Database>
+    const admin = adminClient()
+
+    const fam = async (name: string) => {
+      const { data, error } = await admin
+        .from('families')
+        .insert({ name, owner_advisor_id: user!.id })
+        .select('id')
+        .single()
+      if (error) throw new Error(error.message)
+      return data!.id
+    }
+    familyA = await fam('Cover Probe A')
+    familyB = await fam('Cover Probe B')
+
+    const { data: ms, error: mErr } = await admin
+      .from('family_members')
+      .insert([
+        { family_id: familyA, name: 'Asha', relation: 'self' },
+        { family_id: familyA, name: 'Bharat', relation: 'spouse' },
+        { family_id: familyA, name: 'Chirag', relation: 'son' },
+        { family_id: familyB, name: 'Dev', relation: 'self' },
+      ])
+      .select('id, name')
+    if (mErr) throw new Error(mErr.message)
+    members = Object.fromEntries(ms!.map((m) => [m.name, m.id]))
+
+    const { data: hs, error: hErr } = await admin
+      .from('holdings')
+      .insert([
+        { family_id: familyA, category: 'general_insurance', label: 'Family Floater' },
+        { family_id: familyA, category: 'fixed_income', label: 'Bare FD' },
+        { family_id: familyB, category: 'general_insurance', label: 'Other Floater' },
+      ])
+      .select('id, label')
+    if (hErr) throw new Error(hErr.message)
+    const byLabel = Object.fromEntries(hs!.map((h) => [h.label, h.id]))
+    healthId = byLabel['Family Floater']
+    bareId = byLabel['Bare FD']
+    otherFamilyHoldingId = byLabel['Other Floater']
+
+    // Written through the replace function, in one call, because that is the
+    // only shape production ever writes: every row in a batch shares the
+    // transaction's created_at, so the order below can only come back from the
+    // position the function stamps.
+    const cover = async (holding_id: string, rows: [string, number | null][]) => {
+      const { error } = await coverClient.rpc('replace_holding_covered_members', {
+        p_holding_id: holding_id,
+        p_rows: rows.map(([name, amount]) => ({ member_id: members[name], amount })),
+      })
+      if (error) throw new Error(error.message)
+    }
+    await cover(healthId, [
+      ['Chirag', 200000],
+      ['Asha', 500000],
+      ['Bharat', null],
+    ])
+    await cover(otherFamilyHoldingId, [['Dev', 300000]])
+  })
+
+  afterAll(async () => {
+    await adminClient().from('families').delete().in('id', [familyA, familyB])
+  })
+
+  it('returns the covered people on a health holding, in insertion order', async () => {
+    const holdings = await listHoldings(coverClient, familyA)
+    const health = holdings.find((h) => h.id === healthId)!
+    expect(health.coveredMembers).toEqual([
+      { memberId: members['Chirag'], amount: 200000 },
+      { memberId: members['Asha'], amount: 500000 },
+      { memberId: members['Bharat'], amount: null },
+    ])
+    // numeric arrives as a string from PostgREST; it must be a real number.
+    expect(typeof health.coveredMembers[0].amount).toBe('number')
+  })
+
+  it('returns an empty list for a holding with no covered people', async () => {
+    const holdings = await listHoldings(coverClient, familyA)
+    expect(holdings.find((h) => h.id === bareId)!.coveredMembers).toEqual([])
+  })
+
+  it('omits covered rows belonging to another family', async () => {
+    // Asserted against listCoveredMembers itself, not through listHoldings:
+    // family B's rows are keyed by a holding family A never returns, so going
+    // via listHoldings would pass whether or not the family_id filter were
+    // there at all. The map is what the filter actually shapes.
+    const byHolding = await listCoveredMembers(coverClient, familyA)
+    expect(byHolding.has(healthId)).toBe(true)
+    expect(byHolding.has(otherFamilyHoldingId)).toBe(false)
+    const all = [...byHolding.values()].flatMap((list) => list.map((c) => c.memberId))
+    expect(all).not.toContain(members['Dev'])
+  })
+
+  it('still returns covered people when the member has been soft-deleted', async () => {
+    await adminClient()
+      .from('family_members')
+      .update({ deleted_at: new Date().toISOString() })
+      .eq('id', members['Asha'])
+    const holdings = await listHoldings(coverClient, familyA)
+    const ids = holdings.find((h) => h.id === healthId)!.coveredMembers.map((c) => c.memberId)
+    expect(ids).toContain(members['Asha'])
   })
 })

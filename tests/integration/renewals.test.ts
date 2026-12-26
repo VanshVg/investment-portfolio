@@ -8,7 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 const EMAIL = process.env.SEED_ADMIN_EMAIL!
 const PASSWORD = process.env.SEED_ADMIN_PASSWORD!
-const FAMILY_NAME = 'Patel — Rajeshkumar'
+const FAMILY_NAME = 'Rajeshkumar Patel family'
 
 let client: SupabaseClient
 let familyId: string
@@ -122,7 +122,7 @@ describe('renewal listing', () => {
       // two are covered instead on the fully isolated fixture below.
       dueFrequency: 'annual',
       paymentStatus: 'unknown',
-      familyName: 'Patel — Rajeshkumar',
+      familyName: 'Rajeshkumar Patel family',
       memberName: 'Rajeshkumar Patel',
     })
   })

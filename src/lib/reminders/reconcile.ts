@@ -107,7 +107,7 @@ export async function reconcileDueInstances(
     if (!removed || removed.length !== pristineIds.length) {
       throw new Error(
         `reconcileDueInstances: delete for holding ${holdingId} returned ` +
-          `${removed?.length ?? 0} of ${pristineIds.length} requested rows — either a write ` +
+          `${removed?.length ?? 0} of ${pristineIds.length} requested rows: either a write ` +
           'was blocked or a concurrent reconciliation of this holding already removed them; ' +
           'refusing to report a count that did not happen',
       )
@@ -132,7 +132,7 @@ export async function reconcileDueInstances(
     if (!flagged || flagged.length !== preservedIds.length) {
       throw new Error(
         `reconcileDueInstances: off_schedule update for holding ${holdingId} returned ` +
-          `${flagged?.length ?? 0} of ${preservedIds.length} requested rows — either a write ` +
+          `${flagged?.length ?? 0} of ${preservedIds.length} requested rows: either a write ` +
           'was blocked or a concurrent reconciliation of this holding already changed them; ' +
           'refusing to report a count that did not happen',
       )

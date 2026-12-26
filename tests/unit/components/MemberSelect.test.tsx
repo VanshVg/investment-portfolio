@@ -13,6 +13,7 @@ function makeMember(id: string, name: string): Member {
     mobile: null,
     whatsappConsent: false,
     whatsappConsentAt: null,
+    dateOfBirth: null,
     removed: false,
   }
 }

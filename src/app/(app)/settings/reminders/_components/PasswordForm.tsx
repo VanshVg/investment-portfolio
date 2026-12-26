@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { withoutSettled } from '@/lib/actions/field-errors'
 import type { ActionResult } from '@/lib/actions/result'
 import { MIN_PASSWORD_LENGTH } from '@/lib/validation/account'
 import { FieldError, fieldErrorProps } from '@/components/ledger/FieldError'
@@ -96,7 +97,9 @@ export function PasswordForm({
                 autoComplete={field.autoComplete}
                 value={values[field.id]}
                 onChange={(event) => {
-                  setValues((current) => ({ ...current, [field.id]: event.target.value }))
+                  const patch = { [field.id]: event.target.value }
+                  setErrors((current) => withoutSettled(current, values, patch))
+                  setValues((current) => ({ ...current, ...patch }))
                   setChanged(false)
                 }}
                 className={`${inputClass('md')} ${field.revealAs ? 'pr-10' : ''}`}

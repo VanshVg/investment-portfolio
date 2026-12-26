@@ -21,6 +21,7 @@ export function Field({
   label,
   error,
   required,
+  hint,
   className = '',
   children,
 }: {
@@ -34,6 +35,12 @@ export function Field({
    * carries `aria-required`, which is how assistive tech learns it.
    */
   required?: boolean
+  /**
+   * What the label cannot say in two words — sits under the control, in the
+   * same place and style as CheckboxField's. Outside the label, so the
+   * field's accessible name stays exactly the label, as with `required`.
+   */
+  hint?: string
   className?: string
   children: React.ReactNode
 }) {
@@ -43,6 +50,7 @@ export function Field({
         {label}
       </label>
       {children}
+      {hint && <span className="text-[11px] text-ink-soft">{hint}</span>}
       <FieldError id={id} message={error} />
     </div>
   )

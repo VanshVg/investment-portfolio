@@ -77,6 +77,7 @@ function Row({
             value={daysBefore}
             onChange={(event) => {
               setDaysBefore(event.target.value)
+              setErrors({})
               setSaved(false)
             }}
             placeholder="30, 15"
@@ -135,8 +136,7 @@ export function ReminderRulesSection({
       <h2 className={SECTION_TITLE}>Reminder windows</h2>
       <p className={SECTION_LEAD}>
         How many days before the due date each category&apos;s reminders fire, separated by
-        commas — for example <span className="font-mono">30, 15</span>. 0 means &quot;on the due
-        date itself.&quot;
+        commas, for example <span className="font-mono">30, 15</span>. Use 0 for the due date itself.
       </p>
       <div className={`mt-3 ${TABLE_WRAP}`}>
         <table className={TABLE}>

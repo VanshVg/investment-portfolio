@@ -157,6 +157,7 @@ export type Database = {
       }
       families: {
         Row: {
+          address: string | null
           assumed_cagr: number
           created_at: string
           deleted_at: string | null
@@ -170,6 +171,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          address?: string | null
           assumed_cagr?: number
           created_at?: string
           deleted_at?: string | null
@@ -183,6 +185,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          address?: string | null
           assumed_cagr?: number
           created_at?: string
           deleted_at?: string | null
@@ -208,6 +211,7 @@ export type Database = {
       family_members: {
         Row: {
           created_at: string
+          date_of_birth: string | null
           deleted_at: string | null
           family_id: string
           id: string
@@ -220,6 +224,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          date_of_birth?: string | null
           deleted_at?: string | null
           family_id: string
           id?: string
@@ -232,6 +237,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          date_of_birth?: string | null
           deleted_at?: string | null
           family_id?: string
           id?: string
@@ -249,6 +255,54 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "families"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      holding_covered_members: {
+        Row: {
+          amount: number | null
+          created_at: string
+          family_id: string
+          holding_id: string
+          id: string
+          member_id: string
+          position: number
+          updated_at: string
+        }
+        Insert: {
+          amount?: number | null
+          created_at?: string
+          family_id: string
+          holding_id: string
+          id?: string
+          member_id: string
+          position: number
+          updated_at?: string
+        }
+        Update: {
+          amount?: number | null
+          created_at?: string
+          family_id?: string
+          holding_id?: string
+          id?: string
+          member_id?: string
+          position?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "holding_covered_members_holding_fkey"
+            columns: ["family_id", "holding_id"]
+            isOneToOne: false
+            referencedRelation: "holdings"
+            referencedColumns: ["family_id", "id"]
+          },
+          {
+            foreignKeyName: "holding_covered_members_member_fkey"
+            columns: ["family_id", "member_id"]
+            isOneToOne: false
+            referencedRelation: "family_members"
+            referencedColumns: ["family_id", "id"]
           },
         ]
       }
@@ -326,6 +380,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      learning_links: {
+        Row: {
+          created_at: string
+          id: string
+          title: string
+          topic: string
+          updated_at: string
+          url: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          title: string
+          topic: string
+          updated_at?: string
+          url: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          title?: string
+          topic?: string
+          updated_at?: string
+          url?: string
+        }
+        Relationships: []
       }
       profiles: {
         Row: {
@@ -516,6 +597,10 @@ export type Database = {
     }
     Functions: {
       is_admin: { Args: never; Returns: boolean }
+      replace_holding_covered_members: {
+        Args: { p_holding_id: string; p_rows: Json }
+        Returns: number
+      }
       withdraw_consent_by_reply: {
         Args: { p_mobile: string }
         Returns: string[]
@@ -535,6 +620,7 @@ export type Database = {
         | "general_insurance"
         | "mutual_fund"
         | "fixed_income"
+        | "demat"
       managed_by: "self" | "external"
       member_relation:
         | "self"
@@ -543,6 +629,18 @@ export type Database = {
         | "daughter"
         | "father"
         | "mother"
+        | "brother"
+        | "sister"
+        | "grandfather"
+        | "grandmother"
+        | "grandson"
+        | "granddaughter"
+        | "father_in_law"
+        | "mother_in_law"
+        | "brother_in_law"
+        | "sister_in_law"
+        | "son_in_law"
+        | "daughter_in_law"
         | "other"
       payment_status: "paid" | "unpaid" | "unknown"
       reminder_channel: "whatsapp"
@@ -701,6 +799,7 @@ export const Constants = {
         "general_insurance",
         "mutual_fund",
         "fixed_income",
+        "demat",
       ],
       managed_by: ["self", "external"],
       member_relation: [
@@ -710,6 +809,18 @@ export const Constants = {
         "daughter",
         "father",
         "mother",
+        "brother",
+        "sister",
+        "grandfather",
+        "grandmother",
+        "grandson",
+        "granddaughter",
+        "father_in_law",
+        "mother_in_law",
+        "brother_in_law",
+        "sister_in_law",
+        "son_in_law",
+        "daughter_in_law",
         "other",
       ],
       payment_status: ["paid", "unpaid", "unknown"],

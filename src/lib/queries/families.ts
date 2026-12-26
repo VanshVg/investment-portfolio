@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/db/types.generated'
 import type { HoldingCategory } from '@/lib/validation/holdings'
+import type { memberRelations } from '@/lib/validation/members'
 import type { DueFrequency } from '@/lib/domain/due-dates'
 import { fetchPage, type Page } from './paging'
+import { listCoveredMembers, type CoveredMember } from './covered-members'
 
 // Re-exported rather than redeclared: HoldingCategory is derived from the Zod
 // detail schemas (keyof typeof holdingDetailSchemas) and DueFrequency from the
@@ -10,7 +12,7 @@ import { fetchPage, type Page } from './paging'
 // cannot drift from the code that defines what the union really means.
 export type { HoldingCategory, DueFrequency }
 
-export type MemberRelation = 'self' | 'spouse' | 'son' | 'daughter' | 'father' | 'mother' | 'other'
+export type MemberRelation = (typeof memberRelations)[number]
 export type ManagedBy = 'self' | 'external'
 
 export interface FamilySummary {
@@ -45,6 +47,7 @@ export interface Family {
   headName: string | null
   headMobile: string | null
   notes: string | null
+  address: string | null
   goalHorizonYears: number
   assumedCagr: number
 }
@@ -54,6 +57,8 @@ export interface Member {
   familyId: string
   name: string
   relation: MemberRelation
+  /** yyyy-mm-dd. Age is derived from it where it is shown. */
+  dateOfBirth: string | null
   mobile: string | null
   whatsappConsent: boolean
   whatsappConsentAt: string | null
@@ -77,6 +82,8 @@ export interface Holding {
   remindersEnabled: boolean
   /** Raw JSONB. Parsed by the owning category section, so one bad row does not fail the page. */
   details: unknown
+  /** Who a health policy covers, in policy-schedule order. Empty for every other holding. */
+  coveredMembers: CoveredMember[]
 }
 
 /**
@@ -185,7 +192,7 @@ export async function getFamily(
 ): Promise<Family | null> {
   const { data, error } = await client
     .from('families')
-    .select('id, name, head_name, head_mobile, notes, goal_horizon_years, assumed_cagr')
+    .select('id, name, head_name, head_mobile, notes, address, goal_horizon_years, assumed_cagr')
     .eq('id', familyId)
     // A deleted household opens as not found, exactly like one that never was.
     .is('deleted_at', null)
@@ -204,6 +211,7 @@ export async function getFamily(
     headName: data.head_name,
     headMobile: data.head_mobile,
     notes: data.notes,
+    address: data.address,
     goalHorizonYears: data.goal_horizon_years,
     // numeric(5,2) arrives as a string from PostgREST.
     assumedCagr: Number(data.assumed_cagr),
@@ -222,7 +230,7 @@ export async function listMembers(
 ): Promise<Member[]> {
   let query = client
     .from('family_members')
-    .select('id, family_id, name, relation, mobile, whatsapp_consent, whatsapp_consent_at, deleted_at')
+    .select('id, family_id, name, relation, date_of_birth, mobile, whatsapp_consent, whatsapp_consent_at, deleted_at')
     .eq('family_id', familyId)
     .order('created_at', { ascending: true })
   if (!includeRemoved) query = query.is('deleted_at', null)
@@ -235,6 +243,7 @@ export async function listMembers(
     familyId: row.family_id,
     name: row.name,
     relation: row.relation as MemberRelation,
+    dateOfBirth: row.date_of_birth,
     mobile: row.mobile,
     whatsappConsent: row.whatsapp_consent,
     whatsappConsentAt: row.whatsapp_consent_at,
@@ -259,6 +268,10 @@ export async function listHoldings(
 
   if (error) throw new Error(`holding listing failed: ${error.message}`)
 
+  // A second round trip rather than an embedded select, which would turn the
+  // holdings query into a join and change its row shape.
+  const covered = await listCoveredMembers(client, familyId)
+
   return (data ?? []).map((row) => ({
     id: row.id,
     familyId: row.family_id,
@@ -274,5 +287,6 @@ export async function listHoldings(
     dueFrequency: row.due_frequency as DueFrequency,
     remindersEnabled: row.reminders_enabled,
     details: row.details,
+    coveredMembers: covered.get(row.id) ?? [],
   }))
 }

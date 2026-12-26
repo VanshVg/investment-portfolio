@@ -57,8 +57,8 @@ async function openFamily(page: Page, name: string): Promise<void> {
 
 /**
  * Adds a life insurance policy with a due date and waits for it to land in
- * the read-mode row. Life insurance's due frequency is always annual, which
- * is exactly the schedule these journeys need -- no separate control to set.
+ * the read-mode row. Life insurance's premium frequency starts as yearly, which
+ * is exactly the schedule these journeys need -- so it is left alone.
  */
 async function addLifePolicy(page: Page, label: string, due: Date) {
   const lifeSection = page.locator('#life')

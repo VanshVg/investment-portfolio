@@ -4,7 +4,7 @@ import { fraunces, inter, plexMono } from './fonts'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: `${BRAND.name} — ${BRAND.tagline}`,
+  title: { default: `${BRAND.name} | ${BRAND.tagline}`, template: `%s | ${BRAND.name}` },
   description: `${BRAND.tagline} for financial advisors.`,
 }
 

@@ -7,7 +7,7 @@ import type { ActionResult } from '@/lib/actions/result'
 import type { ReplyRow } from '@/lib/queries/messages'
 import {
   buttonClass,
-  FULL_ROW,
+  EMPTY_LIST,
   TABLE,
   TABLE_HEAD_ROW,
   TABLE_WRAP,
@@ -46,21 +46,23 @@ export function ReplyList({
     <>
       <div className={`mt-3 ${TABLE_WRAP}`}>
         <table className={TABLE}>
-          <thead>
-            <tr className={TABLE_HEAD_ROW}>
-              <th className={TH}>Received</th>
-              <th className={TH}>From</th>
-              <th className={TH}>Message</th>
-              <th className={TH}>
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
+          {replies.length > 0 && (
+            <thead>
+              <tr className={TABLE_HEAD_ROW}>
+                <th className={TH}>Received</th>
+                <th className={TH}>From</th>
+                <th className={TH}>Message</th>
+                <th className={TH}>
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+          )}
           <tbody>
             {replies.length === 0 && (
               <tr>
                 <td colSpan={4} className="p-0">
-                  <p className={`${FULL_ROW} px-3 py-8 text-center text-ink-soft`}>
+                  <p className={EMPTY_LIST}>
                     No replies yet.
                   </p>
                 </td>

@@ -51,26 +51,26 @@ test('pages through a search of the families list, keeping the search', async ({
   await expect(page.getByText('55 matches')).toBeVisible()
 
   const pager = page.getByRole('navigation', { name: 'Families pages' })
-  await expect(pager).toContainText('Showing 1–50 of 55')
+  await expect(pager).toContainText('Showing 1 to 50 of 55')
   await expect(pager).toContainText('Page 1 of 2')
   await expect(page.getByRole('link', { name: `${PREFIX} 050`, exact: true })).toBeVisible()
 
   await pager.getByRole('link', { name: 'Next page' }).click()
   await expect(page).toHaveURL(/[?&]page=2/)
   await expect(page).toHaveURL(/[?&]q=/)
-  await expect(pager).toContainText('Showing 51–55 of 55')
+  await expect(pager).toContainText('Showing 51 to 55 of 55')
   await expect(page.getByRole('link', { name: `${PREFIX} 055`, exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: `${PREFIX} 001`, exact: true })).toHaveCount(0)
 
   await pager.getByRole('link', { name: 'Previous page' }).click()
-  await expect(pager).toContainText('Showing 1–50 of 55')
+  await expect(pager).toContainText('Showing 1 to 50 of 55')
 })
 
 test('serves the last page for an address past the end', async ({ page }) => {
   await signIn(page)
   await page.goto(`/families?q=${encodeURIComponent(PREFIX)}&page=99`)
   await expect(page.getByRole('navigation', { name: 'Families pages' })).toContainText(
-    'Showing 51–55 of 55',
+    'Showing 51 to 55 of 55',
   )
 })
 
@@ -78,12 +78,12 @@ test('pages Messages replies on their own, landing back on that section', async 
   await signIn(page)
   await page.goto('/messages')
   const pager = page.getByRole('navigation', { name: 'Replies pages' })
-  await expect(pager).toContainText(/Showing 1–25 of \d+/)
+  await expect(pager).toContainText(/Showing 1 to 25 of \d+/)
 
   await pager.getByRole('link', { name: 'Next page' }).click()
   await expect(page).toHaveURL(/repliesPage=2#replies$/)
   await expect(page.getByRole('navigation', { name: 'Replies pages' })).toContainText(
-    /Showing 26–/,
+    /Showing 26 to /,
   )
 })
 

@@ -44,9 +44,9 @@ const INDIA_CLOCK = new Intl.DateTimeFormat('en-GB', {
 
 /** An instant as the advisor's clock showed it: DD-MM-YYYY, HH:mm in India. */
 export function formatDateTimeIST(value: string | Date | null | undefined): string {
-  if (!value) return '—'
+  if (!value) return 'No date'
   const date = typeof value === 'string' ? new Date(value) : value
-  if (Number.isNaN(date.getTime())) return '—'
+  if (Number.isNaN(date.getTime())) return 'No date'
   const parts = INDIA_CLOCK.formatToParts(date)
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)!.value
   return `${part('day')}-${part('month')}-${part('year')}, ${part('hour')}:${part('minute')}`
@@ -61,9 +61,9 @@ export function fromISODate(value: string): Date | null {
 
 /** Displays a date in the Indian DD-MM-YYYY convention. */
 export function formatDMY(value: Date | string | null | undefined): string {
-  if (value === null || value === undefined || value === '') return '—'
+  if (value === null || value === undefined || value === '') return 'No date'
   const date = typeof value === 'string' ? fromISODate(value) : value
-  if (!date || Number.isNaN(date.getTime())) return '—'
+  if (!date || Number.isNaN(date.getTime())) return 'No date'
   const day = String(date.getDate()).padStart(2, '0')
   const month = String(date.getMonth() + 1).padStart(2, '0')
   return `${day}-${month}-${date.getFullYear()}`
@@ -94,6 +94,24 @@ function buildDate(year: number, month: number, day: number): Date | null {
 export const EARLIEST_YEAR = 1950
 export const LATEST_YEAR = 2100
 
+/** The years one date field accepts, both ends included. */
+export interface YearRange {
+  earliest: number
+  latest: number
+}
+
+const DEFAULT_YEARS: YearRange = { earliest: EARLIEST_YEAR, latest: LATEST_YEAR }
+
+/** Birth dates start earlier than any policy: a grandparent can predate 1950. */
+export const EARLIEST_BIRTH_YEAR = 1900
+
+/** Completed years between a birth date and a day, both yyyy-mm-dd. */
+export function ageOn(dateOfBirth: string, today: string): number {
+  const years = Number(today.slice(0, 4)) - Number(dateOfBirth.slice(0, 4))
+  // MM-DD strings sort as dates, so this asks whether the birthday has come.
+  return today.slice(5) < dateOfBirth.slice(5) ? years - 1 : years
+}
+
 /**
  * What is wrong with a typed DD-MM-YYYY date, in words the advisor can act
  * on, or null when it is fine. Blank is not a problem here: whether a date is
@@ -103,15 +121,15 @@ export const LATEST_YEAR = 2100
  * DD-MM-YYYY" is the wrong thing to say about 31-02-2027, which is in exactly
  * that format and simply does not exist.
  */
-export function describeDMYProblem(text: string): string | null {
+export function describeDMYProblem(text: string, years: YearRange = DEFAULT_YEARS): string | null {
   const trimmed = text.trim()
   if (trimmed === '') return null
   const match = DMY.exec(trimmed)
   if (!match) return 'Use DD-MM-YYYY.'
   if (!parseDMY(trimmed)) return 'That date does not exist.'
   const year = Number(match[3])
-  if (year < EARLIEST_YEAR || year > LATEST_YEAR) {
-    return `Enter a year between ${EARLIEST_YEAR} and ${LATEST_YEAR}.`
+  if (year < years.earliest || year > years.latest) {
+    return `Enter a year between ${years.earliest} and ${years.latest}.`
   }
   return null
 }

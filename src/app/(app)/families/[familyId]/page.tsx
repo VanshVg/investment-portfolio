@@ -10,8 +10,11 @@ import { LifeInsuranceSection } from './_components/LifeInsuranceSection'
 import { GeneralInsuranceSection } from './_components/GeneralInsuranceSection'
 import { MutualFundSection } from './_components/MutualFundSection'
 import { FixedIncomeSection } from './_components/FixedIncomeSection'
+import { DematSection } from './_components/DematSection'
 import { createMember, deleteMember, updateMember } from './member-actions'
 import { createHolding, deleteHolding, updateHolding } from './holding-actions'
+
+export const metadata = { title: 'Family' }
 
 export default async function FamilyWorkspacePage({
   params,
@@ -39,6 +42,7 @@ export default async function FamilyWorkspacePage({
     general_insurance: holdings.filter((h) => h.category === 'general_insurance'),
     mutual_fund: holdings.filter((h) => h.category === 'mutual_fund'),
     fixed_income: holdings.filter((h) => h.category === 'fixed_income'),
+    demat: holdings.filter((h) => h.category === 'demat'),
   }
 
   const holdingCountByMember: Record<string, number> = {}
@@ -65,6 +69,7 @@ export default async function FamilyWorkspacePage({
           general: byCategory.general_insurance.length,
           mutual: byCategory.mutual_fund.length,
           fixed: byCategory.fixed_income.length,
+          demat: byCategory.demat.length,
         }}
       />
 
@@ -117,6 +122,17 @@ export default async function FamilyWorkspacePage({
           familyId={familyId}
           members={everyone}
           holdings={byCategory.fixed_income}
+          createHolding={createHolding}
+          updateHolding={updateHolding}
+          deleteHolding={deleteHolding}
+        />
+      </div>
+
+      <div id="demat" className="scroll-mt-16">
+        <DematSection
+          familyId={familyId}
+          members={everyone}
+          holdings={byCategory.demat}
           createHolding={createHolding}
           updateHolding={updateHolding}
           deleteHolding={deleteHolding}

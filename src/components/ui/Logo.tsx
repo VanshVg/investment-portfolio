@@ -12,13 +12,13 @@ export function Logo({ showText = true }: { showText?: boolean }) {
       </div>
       {showText && (
         <div>
-          <p className="font-serif text-[26px] font-semibold tracking-[0.2px] text-white">
+          <p className="font-serif text-[23px] font-semibold leading-tight tracking-[0.2px] text-white">
             {BRAND.name}
           </p>
-          <p className="mt-0.5 text-[12.5px] tracking-[0.03em] text-[#b9c2d6]">
+          <p className="text-[12.5px] tracking-[0.03em] text-[#b9c2d6]">
             {BRAND.tagline}
             {/* Dropped on a phone, where it wraps the tagline onto a second line. */}
-            <span className="hidden sm:inline"> — {BRAND.subtitle}</span>
+            <span className="hidden sm:inline"> · {BRAND.subtitle}</span>
           </p>
         </div>
       )}
