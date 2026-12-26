@@ -17,6 +17,7 @@ export function MoneyInput({
   required,
   hint,
   readOnly,
+  labelHidden,
   className,
 }: {
   id: string
@@ -29,10 +30,20 @@ export function MoneyInput({
   hint?: string
   /** Shown like any other amount, but worked out rather than typed. */
   readOnly?: boolean
+  /** For a list whose column heading already names the amount. */
+  labelHidden?: boolean
   className?: string
 }) {
   return (
-    <Field id={id} label={label} error={error} required={required} hint={hint} className={className}>
+    <Field
+      id={id}
+      label={label}
+      error={error}
+      required={required}
+      hint={hint}
+      labelHidden={labelHidden}
+      className={className}
+    >
       <div className="relative">
         <span
           aria-hidden

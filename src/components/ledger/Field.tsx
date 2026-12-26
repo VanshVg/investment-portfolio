@@ -22,12 +22,18 @@ export function Field({
   error,
   required,
   hint,
+  labelHidden,
   className = '',
   children,
 }: {
   id: string
   label: string
   error?: string
+  /**
+   * Keeps the label for screen readers only, for a control in a list whose
+   * column heading already says what it is.
+   */
+  labelHidden?: boolean
   /**
    * Marks the label with an asterisk. Drawn with CSS, not added to the text,
    * so the field's accessible name — what a screen reader says, and what
@@ -45,8 +51,11 @@ export function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
-      <label htmlFor={id} className={`${FIELD_LABEL} ${required ? REQUIRED_MARK : ''}`}>
+    <div className={`relative flex min-w-0 flex-col gap-1 ${className}`}>
+      <label
+        htmlFor={id}
+        className={labelHidden ? 'sr-only' : `${FIELD_LABEL} ${required ? REQUIRED_MARK : ''}`}
+      >
         {label}
       </label>
       {children}
